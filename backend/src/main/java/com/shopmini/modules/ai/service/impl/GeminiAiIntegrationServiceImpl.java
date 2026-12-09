@@ -1,0 +1,101 @@
+package com.shopmini.modules.ai.service.impl;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.shopmini.common.util.HtmlSanitizerUtils;
+import com.shopmini.modules.ai.client.GeminiApiClient;
+import com.shopmini.modules.ai.dto.ProductDescriptionAiRequest;
+import com.shopmini.modules.ai.dto.ProductDescriptionAiResponse;
+import com.shopmini.modules.ai.dto.RegenerateFieldRequest;
+import com.shopmini.modules.ai.dto.RegeneratedFieldResponse;
+import com.shopmini.modules.ai.dto.ReviewSentimentAiResponse;
+import com.shopmini.modules.ai.prompt.PromptSanitizer;
+import com.shopmini.modules.ai.prompt.PromptTemplateLoader;
+import com.shopmini.modules.ai.service.AiIntegrationService;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+
+@Service
+public class GeminiAiIntegrationServiceImpl implements AiIntegrationService {
+
+    private final GeminiApiClient geminiApiClient;
+    private final PromptTemplateLoader templateLoader;
+    private final PromptSanitizer promptSanitizer;
+    private final double descriptionTemperature;
+    private final double reviewTemperature;
+
+    public GeminiAiIntegrationServiceImpl(
+            GeminiApiClient geminiApiClient,
+            PromptTemplateLoader templateLoader,
+            PromptSanitizer promptSanitizer,
+            @Value("${app.ai.gemini.description-temperature:0.7}") double descriptionTemperature,
+            @Value("${app.ai.gemini.review-temperature:0.2}") double reviewTemperature
+    ) {
+        this.geminiApiClient = geminiApiClient;
+        this.templateLoader = templateLoader;
+        this.promptSanitizer = promptSanitizer;
+        this.descriptionTemperature = descriptionTemperature;
+        this.reviewTemperature = reviewTemperature;
+    }
+
+    @Override
+    public ProductDescriptionAiResponse generateProductDescription(ProductDescriptionAiRequest request) {
+        String template = templateLoader.loadTemplate("classpath:prompts/product-description-system.txt");
+        JsonNode schema = templateLoader.loadSchema("classpath:prompts/schemas/product-description-schema.json");
+
+        String prompt = template
+                .replace("{{TONE_OF_VOICE}}", promptSanitizer.sanitize(request.toneOfVoice()))
+                .replace("{{CATEGORY_NAME}}", promptSanitizer.sanitize(request.categoryName()))
+                .replace("{{PRODUCT_NAME}}", promptSanitizer.sanitize(request.productName()))
+                .replace("{{KEYWORDS}}", promptSanitizer.sanitize(request.keywords()));
+
+        ProductDescriptionAiResponse raw = geminiApiClient.generateStructuredJson(
+                prompt, schema, descriptionTemperature, ProductDescriptionAiResponse.class
+        );
+        return raw.withSanitizedHtml(HtmlSanitizerUtils.sanitizeProductHtml(raw.detailedDescriptionHtml()));
+    }
+
+    @Override
+    public RegeneratedFieldResponse regenerateDescriptionField(RegenerateFieldRequest request) {
+        String template = templateLoader.loadTemplate("classpath:prompts/product-description-regenerate-field.txt");
+        JsonNode schema = templateLoader.loadSchema("classpath:prompts/schemas/product-description-field-schema.json");
+
+        String prompt = template
+                .replace("{{TONE_OF_VOICE}}", promptSanitizer.sanitize(request.toneOfVoice()))
+                .replace("{{TARGET_FIELD}}", promptSanitizer.sanitize(request.targetField()))
+                .replace("{{PRODUCT_NAME}}", promptSanitizer.sanitize(request.productName()))
+                .replace("{{KEYWORDS}}", promptSanitizer.sanitize(request.keywords()))
+                .replace("{{CURRENT_VALUE}}", promptSanitizer.sanitize(request.currentValue()))
+                .replace("{{EXTRA_INSTRUCTION}}", promptSanitizer.sanitize(request.extraInstruction()));
+
+        RegeneratedFieldResponse result = geminiApiClient.generateStructuredJson(
+                prompt, schema, descriptionTemperature, RegeneratedFieldResponse.class
+        );
+        if ("detailed_description_html".equals(result.fieldName()) && result.textValue() != null) {
+            return result.withTextValue(HtmlSanitizerUtils.sanitizeProductHtml(result.textValue()));
+        }
+        return result;
+    }
+
+    @Override
+    public ReviewSentimentAiResponse summarizeProductReviews(String productName, List<String> reviews) {
+        String template = templateLoader.loadTemplate("classpath:prompts/review-sentiment-system.txt");
+        JsonNode schema = templateLoader.loadSchema("classpath:prompts/schemas/review-summary-schema.json");
+
+        String numberedReviews = IntStream.range(0, reviews.size())
+                .mapToObj(i -> (i + 1) + ". " + promptSanitizer.sanitize(reviews.get(i)))
+                .collect(Collectors.joining("\n"));
+
+        String prompt = template
+                .replace("{{PRODUCT_NAME}}", promptSanitizer.sanitize(productName))
+                .replace("{{REVIEW_COUNT}}", String.valueOf(reviews.size()))
+                .replace("{{REVIEWS_TEXT}}", numberedReviews);
+
+        return geminiApiClient.generateStructuredJson(
+                prompt, schema, reviewTemperature, ReviewSentimentAiResponse.class
+        );
+    }
+}

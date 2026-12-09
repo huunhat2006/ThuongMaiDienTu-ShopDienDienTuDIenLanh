@@ -1,0 +1,19 @@
+{
+  "type": "OBJECT",
+  "properties": {
+    "field_name": {
+      "type": "STRING",
+      "description": "Exact target field name regenerated"
+    },
+    "text_value": {
+      "type": "STRING",
+      "description": "Updated value when target field is a string (title_seo, short_description, detailed_description_html, target_audience)"
+    },
+    "list_value": {
+      "type": "ARRAY",
+      "items": { "type": "STRING" },
+      "description": "Updated value when target field is an array (highlights, suggested_tags)"
+    }
+  },
+  "required": ["field_name"]
+}

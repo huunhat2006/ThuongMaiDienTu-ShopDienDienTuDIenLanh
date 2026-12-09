@@ -1,0 +1,39 @@
+{
+  "type": "OBJECT",
+  "properties": {
+    "title_seo": {
+      "type": "STRING",
+      "description": "SEO title, length 50-70 characters"
+    },
+    "short_description": {
+      "type": "STRING",
+      "description": "Concise product summary, 2-3 sentences"
+    },
+    "detailed_description_html": {
+      "type": "STRING",
+      "description": "Detailed article formatted in semantic HTML using only <h3>, <p>, <ul>, <li>, <strong>"
+    },
+    "highlights": {
+      "type": "ARRAY",
+      "items": { "type": "STRING" },
+      "description": "4-6 key selling points"
+    },
+    "suggested_tags": {
+      "type": "ARRAY",
+      "items": { "type": "STRING" },
+      "description": "5-8 search keyword tags"
+    },
+    "target_audience": {
+      "type": "STRING",
+      "description": "Ideal customer profile"
+    }
+  },
+  "required": [
+    "title_seo",
+    "short_description",
+    "detailed_description_html",
+    "highlights",
+    "suggested_tags",
+    "target_audience"
+  ]
+}

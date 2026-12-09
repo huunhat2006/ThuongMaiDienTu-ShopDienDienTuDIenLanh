@@ -1,0 +1,36 @@
+{
+  "type": "OBJECT",
+  "properties": {
+    "total_reviews_analyzed": { "type": "INTEGER" },
+    "sentiment_breakdown": {
+      "type": "OBJECT",
+      "properties": {
+        "positive_percent": { "type": "INTEGER" },
+        "neutral_percent": { "type": "INTEGER" },
+        "negative_percent": { "type": "INTEGER" }
+      },
+      "required": ["positive_percent", "neutral_percent", "negative_percent"]
+    },
+    "overall_sentiment": {
+      "type": "STRING",
+      "enum": ["RẤT TÍCH CỰC", "TÍCH CỰC", "HỖN HỢP", "TIÊU CỰC"]
+    },
+    "pros": {
+      "type": "ARRAY",
+      "items": { "type": "STRING" }
+    },
+    "cons": {
+      "type": "ARRAY",
+      "items": { "type": "STRING" }
+    },
+    "summary_text": { "type": "STRING" }
+  },
+  "required": [
+    "total_reviews_analyzed",
+    "sentiment_breakdown",
+    "overall_sentiment",
+    "pros",
+    "cons",
+    "summary_text"
+  ]
+}
