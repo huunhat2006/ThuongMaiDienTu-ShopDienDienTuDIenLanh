@@ -12,9 +12,11 @@ import {
   MapPin,
   LogOut,
   Zap,
+  LayoutDashboard,
 } from 'lucide-react';
 import { logout } from '../../store/authSlice.js';
 import { clearCartLocal } from '../../store/cartSlice.js';
+import { hasAdminRole } from '../../utils/jwt.js';
 import { POPULAR_KEYWORDS } from '../../data/mockData.js';
 import { formatVnd } from '../../utils/formatCurrency.js';
 
@@ -25,8 +27,9 @@ export default function Header() {
 
   const navigate = useNavigate();
   const dispatch = useDispatch();
-  const { isAuthenticated, user } = useSelector((state) => state.auth);
+  const { isAuthenticated, accessToken, user } = useSelector((state) => state.auth);
   const { items: cartItems } = useSelector((state) => state.cart);
+  const isAdmin = isAuthenticated && hasAdminRole(accessToken, user);
 
   const totalSkuCount = cartItems.length;
 
@@ -131,6 +134,15 @@ export default function Header() {
                       >
                         <MapPin className="w-4 h-4" /> Sổ địa chỉ
                       </Link>
+                      {isAdmin && (
+                        <Link
+                          to="/admin"
+                          onClick={() => setUserMenuOpen(false)}
+                          className="flex items-center gap-2.5 px-4 py-2 font-semibold text-[#0D9488] bg-[#F0FDFA]/70 hover:bg-[#F0FDFA]"
+                        >
+                          <LayoutDashboard className="w-4 h-4" /> Kênh Quản trị Admin
+                        </Link>
+                      )}
                       <hr className="my-1 border-slate-100" />
                       <button
                         type="button"

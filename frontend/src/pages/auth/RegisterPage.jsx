@@ -44,7 +44,10 @@ export default function RegisterPage() {
       });
       dispatch(setCredentials(data));
       showToast('Đăng ký tài khoản thành công!');
-      const target = location.state?.from?.pathname || '/';
+      const fromPath = location.state?.from?.pathname;
+      const target = fromPath && !fromPath.startsWith('/admin')
+        ? `${fromPath}${location.state.from.search || ''}`
+        : '/';
       navigate(target, { replace: true });
     } catch (err) {
       setError(err?.message || 'Không thể đăng ký tài khoản.');

@@ -1,5 +1,6 @@
 import axiosClient from './axiosClient.js';
 import { ENDPOINTS } from './endpoints.js';
+import { createMockJwt } from '../utils/jwt.js';
 import {
   BRANDS,
   CATEGORIES,
@@ -69,18 +70,38 @@ export const storefrontApi = {
         if (!email || !password || password.length < 4) {
           throw { code: 'UNAUTHORIZED', message: 'Email hoặc mật khẩu không chính xác.' };
         }
+        const normalizedEmail = email.trim().toLowerCase();
+        const isAdminEmail = normalizedEmail === 'admin@shopmini.vn';
         const savedUser = readStorage(STORAGE_KEYS.USER, null);
         const user =
-          savedUser && savedUser.email === email
+          savedUser && savedUser.email === normalizedEmail
             ? savedUser
+            : isAdminEmail
+            ? {
+                id: 1,
+                email: normalizedEmail,
+                fullName: 'Quản Trị Viên ShopMini',
+                phone: '0901000001',
+                role: 'ADMIN',
+              }
             : {
                 ...MOCK_USER,
-                email,
-                fullName: email === MOCK_USER.email ? MOCK_USER.fullName : email.split('@')[0],
+                email: normalizedEmail,
+                role: 'CUSTOMER',
+                fullName:
+                  normalizedEmail === MOCK_USER.email
+                    ? MOCK_USER.fullName
+                    : normalizedEmail.split('@')[0],
               };
+        const accessToken = createMockJwt({
+          sub: String(user.id),
+          email: user.email,
+          role: user.role,
+          exp: Math.floor(Date.now() / 1000) + 3600,
+        });
         return {
           user,
-          accessToken: 'mock-jwt-access-token.' + btoa(email),
+          accessToken,
           refreshToken: 'mock-jwt-refresh-token',
         };
       }
@@ -91,11 +112,18 @@ export const storefrontApi = {
     return withMockFallback(
       () => axiosClient.post(ENDPOINTS.AUTH.REGISTER, { fullName, email, phone, password }),
       () => {
-        const user = { id: Date.now(), fullName, email, phone, role: 'ROLE_CUSTOMER' };
+        const normalizedEmail = email.trim().toLowerCase();
+        const user = { id: Date.now(), fullName, email: normalizedEmail, phone, role: 'CUSTOMER' };
+        const accessToken = createMockJwt({
+          sub: String(user.id),
+          email: user.email,
+          role: user.role,
+          exp: Math.floor(Date.now() / 1000) + 3600,
+        });
         writeStorage(STORAGE_KEYS.USER, user);
         return {
           user,
-          accessToken: 'mock-jwt-access-token.' + btoa(email),
+          accessToken,
           refreshToken: 'mock-jwt-refresh-token',
         };
       }

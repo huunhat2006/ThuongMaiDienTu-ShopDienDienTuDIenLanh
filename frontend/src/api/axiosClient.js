@@ -1,5 +1,11 @@
 import axios from 'axios';
 
+let unauthorizedHandler = null;
+
+export function setUnauthorizedHandler(handler) {
+  unauthorizedHandler = handler;
+}
+
 const axiosClient = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api/v1',
   headers: {
@@ -24,6 +30,9 @@ axiosClient.interceptors.response.use(
       localStorage.removeItem('access_token');
       localStorage.removeItem('refresh_token');
       localStorage.removeItem('auth_user');
+      if (typeof unauthorizedHandler === 'function') {
+        unauthorizedHandler();
+      }
     }
     return Promise.reject({
       isNetworkError,

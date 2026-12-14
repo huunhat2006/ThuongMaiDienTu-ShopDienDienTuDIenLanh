@@ -5,6 +5,7 @@ import { Eye, EyeOff, Zap, ShieldCheck, Info } from 'lucide-react';
 import { storefrontApi } from '../../api/storefrontApi.js';
 import { setCredentials } from '../../store/authSlice.js';
 import { fetchCart } from '../../store/cartSlice.js';
+import { hasAdminRole } from '../../utils/jwt.js';
 import { useToast } from '../../components/common/ToastProvider.jsx';
 
 export default function LoginPage() {
@@ -19,9 +20,6 @@ export default function LoginPage() {
   const location = useLocation();
   const { showToast } = useToast();
 
-  const redirectTo = location.state?.from?.pathname
-    ? `${location.state.from.pathname}${location.state.from.search || ''}`
-    : '/';
   const infoMessage = location.state?.infoMessage;
 
   const handleSubmit = async (e) => {
@@ -30,10 +28,21 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       const data = await storefrontApi.login({ email: email.trim(), password });
+      const isAdmin = hasAdminRole(data.accessToken, data.user);
+      const fromPath = location.state?.from?.pathname;
+      const fromFull = fromPath ? `${fromPath}${location.state.from.search || ''}` : null;
+
+      let target;
+      if (isAdmin) {
+        target = fromFull && fromPath.startsWith('/admin') ? fromFull : '/admin';
+      } else {
+        target = fromFull && !fromPath.startsWith('/admin') ? fromFull : '/';
+      }
+
       dispatch(setCredentials(data));
       dispatch(fetchCart());
       showToast('Đăng nhập thành công!');
-      navigate(redirectTo, { replace: true });
+      navigate(target, { replace: true });
     } catch (err) {
       setError(err?.message || 'Đăng nhập thất bại, vui lòng kiểm tra lại.');
     } finally {
@@ -152,16 +161,28 @@ export default function LoginPage() {
               </Link>
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                setEmail('khach1@shopmini.vn');
-                setPassword('secret');
-              }}
-              className="mt-3 w-full py-2 rounded-lg border border-dashed border-teal-300 bg-[#F0FDFA] text-[#0D9488] text-xs font-semibold hover:bg-teal-100 transition"
-            >
-              Điền nhanh tài khoản Demo (khach1@shopmini.vn)
-            </button>
+            <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setEmail('khach1@shopmini.vn');
+                  setPassword('secret');
+                }}
+                className="py-2 px-2 rounded-lg border border-dashed border-teal-300 bg-[#F0FDFA] text-[#0D9488] text-xs font-semibold hover:bg-teal-100 transition"
+              >
+                Demo Khách hàng (→ Trang bán hàng)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEmail('admin@shopmini.vn');
+                  setPassword('secret');
+                }}
+                className="py-2 px-2 rounded-lg border border-dashed border-orange-300 bg-orange-50 text-[#EE4D2D] text-xs font-semibold hover:bg-orange-100 transition"
+              >
+                Demo Admin (→ Trang Quản trị)
+              </button>
+            </div>
           </div>
         </div>
       </div>
