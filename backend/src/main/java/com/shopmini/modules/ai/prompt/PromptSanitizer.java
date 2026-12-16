@@ -4,24 +4,27 @@ import org.springframework.stereotype.Component;
 
 import java.util.regex.Pattern;
 
-/**
- * Làm sạch dữ liệu đầu vào người dùng để phòng chống Prompt Injection (BR-09).
- */
 @Component
 public class PromptSanitizer {
 
+    private static final Pattern CONTROL_CHARS = Pattern.compile("[\\p{Cntrl}&&[^\r\n\t]]");
     private static final Pattern CONTROL_PHRASES = Pattern.compile(
-            "(?i)(system:|assistant:|ignore\\s+previous\\s+instructions|<<<USER_INPUT>>>|<<<END_INPUT>>>)"
+            "(?i)(system:|assistant:|ignore\\s+previous\\s+instructions|<<<USER_INPUT>>>|<<<END_INPUT>>>|<<<END_USER_INPUT>>>)"
     );
 
-    public String sanitize(String rawInput) {
+    public String sanitizePromptInput(String rawInput) {
         if (rawInput == null) {
             return "";
         }
-        return CONTROL_PHRASES.matcher(rawInput).replaceAll("[filtered]").trim();
+        String withoutControlChars = CONTROL_CHARS.matcher(rawInput).replaceAll("");
+        return CONTROL_PHRASES.matcher(withoutControlChars).replaceAll("[filtered]").trim();
+    }
+
+    public String sanitize(String rawInput) {
+        return sanitizePromptInput(rawInput);
     }
 
     public String wrapUserBlock(String rawInput) {
-        return "<<<USER_INPUT>>>\n" + sanitize(rawInput) + "\n<<<END_INPUT>>>";
+        return "<<<USER_INPUT>>>\n" + sanitizePromptInput(rawInput) + "\n<<<END_USER_INPUT>>>";
     }
 }

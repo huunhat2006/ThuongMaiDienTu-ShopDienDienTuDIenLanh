@@ -20,9 +20,6 @@ import org.springframework.web.client.RestClient;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Giao tiếp Google Gemini API với Structured JSON Output, Retry Exponential Backoff (1s, 2s) và xử lý lỗi chuẩn SRS 5.4.
- */
 @Component
 public class GeminiApiClient {
 
@@ -51,7 +48,7 @@ public class GeminiApiClient {
     public <T> T generateStructuredJson(String prompt, JsonNode responseSchema, double temperature, Class<T> targetType) {
         if (!StringUtils.hasText(apiKey)) {
             log.warn("GEMINI_API_KEY is missing; falling back to manual/graceful mode.");
-            throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, "Dịch vụ AI hiện chưa được cấu hình khóa API.");
+            throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, "Dịch vụ AI hiện chưa được cấu hình khóa API. Đã mở chế độ nhập thủ công.");
         }
 
         String rawText = executeWithRetry(prompt, responseSchema, temperature);
@@ -102,8 +99,13 @@ public class GeminiApiClient {
                 return text;
             } catch (HttpClientErrorException ex) {
                 if (ex.getStatusCode() == HttpStatus.TOO_MANY_REQUESTS) {
-                    log.warn("Gemini API rate limit exceeded (HTTP 429).");
-                    throw new BusinessException(ErrorCode.AI_BUSY, "Hệ thống AI đang xử lý lưu lượng lớn, vui lòng thử lại sau 1 phút.", ex);
+                    log.warn("Gemini API rate limit (HTTP 429) on attempt {}/{}.", attempt, maxRetries + 1);
+                    if (attempt <= maxRetries) {
+                        sleepBackoff(backoffMs);
+                        backoffMs *= 2;
+                        continue;
+                    }
+                    throw new BusinessException(ErrorCode.AI_BUSY, "Hệ thống AI đang xử lý lưu lượng lớn, vui lòng thử lại sau hoặc nhập thủ công.", ex);
                 }
                 log.warn("Gemini API client error: {}", ex.getStatusCode());
                 throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, "Không thể kết nối dịch vụ AI.", ex);

@@ -1,6 +1,8 @@
 package com.shopmini.modules.ai.service.impl;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shopmini.common.util.HtmlSanitizerUtils;
 import com.shopmini.modules.ai.client.GeminiApiClient;
 import com.shopmini.modules.ai.dto.ProductDescriptionAiRequest;
@@ -13,6 +15,7 @@ import com.shopmini.modules.ai.prompt.PromptTemplateLoader;
 import com.shopmini.modules.ai.service.AiIntegrationService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -24,6 +27,7 @@ public class GeminiAiIntegrationServiceImpl implements AiIntegrationService {
     private final GeminiApiClient geminiApiClient;
     private final PromptTemplateLoader templateLoader;
     private final PromptSanitizer promptSanitizer;
+    private final ObjectMapper objectMapper;
     private final double descriptionTemperature;
     private final double reviewTemperature;
 
@@ -31,12 +35,14 @@ public class GeminiAiIntegrationServiceImpl implements AiIntegrationService {
             GeminiApiClient geminiApiClient,
             PromptTemplateLoader templateLoader,
             PromptSanitizer promptSanitizer,
+            ObjectMapper objectMapper,
             @Value("${app.ai.gemini.description-temperature:0.7}") double descriptionTemperature,
             @Value("${app.ai.gemini.review-temperature:0.2}") double reviewTemperature
     ) {
         this.geminiApiClient = geminiApiClient;
         this.templateLoader = templateLoader;
         this.promptSanitizer = promptSanitizer;
+        this.objectMapper = objectMapper;
         this.descriptionTemperature = descriptionTemperature;
         this.reviewTemperature = reviewTemperature;
     }
@@ -46,11 +52,17 @@ public class GeminiAiIntegrationServiceImpl implements AiIntegrationService {
         String template = templateLoader.loadTemplate("classpath:prompts/product-description-system.txt");
         JsonNode schema = templateLoader.loadSchema("classpath:prompts/schemas/product-description-schema.json");
 
+        String tone = StringUtils.hasText(request.toneOfVoice()) ? request.toneOfVoice() : "CHUYEN_NGHIEP";
+        String category = StringUtils.hasText(request.categoryName()) ? request.categoryName() : "Điện máy";
+        String keywords = StringUtils.hasText(request.keywords()) ? request.keywords() : request.productName();
+        String specsRaw = serializeSpecs(request.specsJson());
+
         String prompt = template
-                .replace("{{TONE_OF_VOICE}}", promptSanitizer.sanitize(request.toneOfVoice()))
-                .replace("{{CATEGORY_NAME}}", promptSanitizer.sanitize(request.categoryName()))
-                .replace("{{PRODUCT_NAME}}", promptSanitizer.sanitize(request.productName()))
-                .replace("{{KEYWORDS}}", promptSanitizer.sanitize(request.keywords()));
+                .replace("{{TONE_OF_VOICE}}", promptSanitizer.sanitizePromptInput(tone))
+                .replace("{{CATEGORY_NAME}}", promptSanitizer.sanitizePromptInput(category))
+                .replace("{{PRODUCT_NAME}}", promptSanitizer.sanitizePromptInput(request.productName()))
+                .replace("{{KEYWORDS}}", promptSanitizer.sanitizePromptInput(keywords))
+                .replace("{{SPECS_JSON}}", promptSanitizer.sanitizePromptInput(specsRaw));
 
         ProductDescriptionAiResponse raw = geminiApiClient.generateStructuredJson(
                 prompt, schema, descriptionTemperature, ProductDescriptionAiResponse.class
@@ -63,13 +75,16 @@ public class GeminiAiIntegrationServiceImpl implements AiIntegrationService {
         String template = templateLoader.loadTemplate("classpath:prompts/product-description-regenerate-field.txt");
         JsonNode schema = templateLoader.loadSchema("classpath:prompts/schemas/product-description-field-schema.json");
 
+        String tone = StringUtils.hasText(request.toneOfVoice()) ? request.toneOfVoice() : "CHUYEN_NGHIEP";
+        String keywords = StringUtils.hasText(request.keywords()) ? request.keywords() : request.productName();
+
         String prompt = template
-                .replace("{{TONE_OF_VOICE}}", promptSanitizer.sanitize(request.toneOfVoice()))
-                .replace("{{TARGET_FIELD}}", promptSanitizer.sanitize(request.targetField()))
-                .replace("{{PRODUCT_NAME}}", promptSanitizer.sanitize(request.productName()))
-                .replace("{{KEYWORDS}}", promptSanitizer.sanitize(request.keywords()))
-                .replace("{{CURRENT_VALUE}}", promptSanitizer.sanitize(request.currentValue()))
-                .replace("{{EXTRA_INSTRUCTION}}", promptSanitizer.sanitize(request.extraInstruction()));
+                .replace("{{TONE_OF_VOICE}}", promptSanitizer.sanitizePromptInput(tone))
+                .replace("{{TARGET_FIELD}}", promptSanitizer.sanitizePromptInput(request.targetField()))
+                .replace("{{PRODUCT_NAME}}", promptSanitizer.sanitizePromptInput(request.productName()))
+                .replace("{{KEYWORDS}}", promptSanitizer.sanitizePromptInput(keywords))
+                .replace("{{CURRENT_VALUE}}", promptSanitizer.sanitizePromptInput(request.currentValue()))
+                .replace("{{EXTRA_INSTRUCTION}}", promptSanitizer.sanitizePromptInput(request.extraInstruction()));
 
         RegeneratedFieldResponse result = geminiApiClient.generateStructuredJson(
                 prompt, schema, descriptionTemperature, RegeneratedFieldResponse.class
@@ -86,16 +101,30 @@ public class GeminiAiIntegrationServiceImpl implements AiIntegrationService {
         JsonNode schema = templateLoader.loadSchema("classpath:prompts/schemas/review-summary-schema.json");
 
         String numberedReviews = IntStream.range(0, reviews.size())
-                .mapToObj(i -> (i + 1) + ". " + promptSanitizer.sanitize(reviews.get(i)))
+                .mapToObj(i -> (i + 1) + ". " + promptSanitizer.sanitizePromptInput(reviews.get(i)))
                 .collect(Collectors.joining("\n"));
 
         String prompt = template
-                .replace("{{PRODUCT_NAME}}", promptSanitizer.sanitize(productName))
+                .replace("{{PRODUCT_NAME}}", promptSanitizer.sanitizePromptInput(productName))
                 .replace("{{REVIEW_COUNT}}", String.valueOf(reviews.size()))
                 .replace("{{REVIEWS_TEXT}}", numberedReviews);
 
         return geminiApiClient.generateStructuredJson(
                 prompt, schema, reviewTemperature, ReviewSentimentAiResponse.class
         );
+    }
+
+    private String serializeSpecs(Object specsJson) {
+        if (specsJson == null) {
+            return "{}";
+        }
+        if (specsJson instanceof String str) {
+            return str;
+        }
+        try {
+            return objectMapper.writeValueAsString(specsJson);
+        } catch (JsonProcessingException ex) {
+            return String.valueOf(specsJson);
+        }
     }
 }

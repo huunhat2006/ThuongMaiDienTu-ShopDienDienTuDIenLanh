@@ -2,9 +2,13 @@ package com.shopmini.modules.ai.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.shopmini.common.constant.ErrorCode;
+import com.shopmini.common.exception.BusinessException;
 import com.shopmini.modules.ai.dto.ReviewSentimentAiResponse;
 import com.shopmini.modules.catalog.entity.Product;
 import com.shopmini.modules.catalog.repository.ProductRepository;
+import com.shopmini.modules.catalog.service.ProductMapper;
+import com.shopmini.modules.review.dto.AiReviewSummaryResponse;
 import com.shopmini.modules.review.entity.ProductReviewSummary;
 import com.shopmini.modules.review.entity.Review;
 import com.shopmini.modules.review.event.ReviewCreatedEvent;
@@ -15,15 +19,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.time.Instant;
 import java.util.List;
 
-/**
- * Nghiệp vụ AI 2: Tổng hợp cảm xúc đánh giá bất đồng bộ (@Async) sau mỗi 3 đánh giá mới (BR-07, BR-12).
- */
 @Service
 public class AiReviewSummaryService {
 
@@ -36,6 +38,7 @@ public class AiReviewSummaryService {
     private final ProductRepository productRepository;
     private final ReviewRepository reviewRepository;
     private final ProductReviewSummaryRepository summaryRepository;
+    private final ProductMapper productMapper;
     private final ObjectMapper objectMapper;
 
     public AiReviewSummaryService(
@@ -43,12 +46,14 @@ public class AiReviewSummaryService {
             ProductRepository productRepository,
             ReviewRepository reviewRepository,
             ProductReviewSummaryRepository summaryRepository,
+            ProductMapper productMapper,
             ObjectMapper objectMapper
     ) {
         this.aiIntegrationService = aiIntegrationService;
         this.productRepository = productRepository;
         this.reviewRepository = reviewRepository;
         this.summaryRepository = summaryRepository;
+        this.productMapper = productMapper;
         this.objectMapper = objectMapper;
     }
 
@@ -60,45 +65,102 @@ public class AiReviewSummaryService {
 
     public void refreshSummary(Long productId, boolean forceRefresh) {
         try {
-            List<String> validComments = reviewRepository
-                    .findByProductIdAndIsVisibleTrueOrderByCreatedAtDesc(productId, PageRequest.of(0, MAX_CONTEXT_REVIEWS))
-                    .stream()
-                    .map(Review::getComment)
-                    .filter(comment -> comment != null && comment.trim().length() >= 5)
-                    .toList();
-
-            if (validComments.size() < MIN_VALID_REVIEWS) {
-                return;
-            }
-
-            ProductReviewSummary existing = summaryRepository.findByProductId(productId).orElse(null);
-            if (!forceRefresh && existing != null && existing.getAnalyzedReviewCount() > validComments.size() - TRIGGER_STEP) {
-                return;
-            }
-
-            Product product = productRepository.findById(productId).orElse(null);
-            if (product == null) {
-                return;
-            }
-
-            ReviewSentimentAiResponse aiResult = aiIntegrationService.summarizeProductReviews(product.getName(), validComments);
-            ProductReviewSummary target = existing != null ? existing : new ProductReviewSummary();
-            target.setProductId(productId);
-            target.setAnalyzedReviewCount(validComments.size());
-            target.setPositivePercent(aiResult.sentimentBreakdown().positivePercent());
-            target.setNeutralPercent(aiResult.sentimentBreakdown().neutralPercent());
-            target.setNegativePercent(aiResult.sentimentBreakdown().negativePercent());
-            target.setOverallSentiment(aiResult.overallSentiment());
-            target.setProsJson(objectMapper.writeValueAsString(aiResult.pros()));
-            target.setConsJson(objectMapper.writeValueAsString(aiResult.cons()));
-            target.setSummaryText(aiResult.summaryText());
-            target.setLastUpdatedAt(Instant.now());
-
-            summaryRepository.save(target);
-        } catch (JsonProcessingException ex) {
-            log.warn("Failed to serialize AI review summary for product {}: {}", productId, ex.getMessage());
+            doRefreshSummary(productId, forceRefresh);
         } catch (Exception ex) {
             log.warn("AI review summarization skipped/failed for product {} (fail-safe): {}", productId, ex.getMessage());
         }
+    }
+
+    @Transactional
+    public AiReviewSummaryResponse refreshSummaryAndReturn(Long productId, boolean forceRefresh) {
+        Product product = productRepository.findById(productId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy sản phẩm"));
+
+        ProductReviewSummary saved = doRefreshSummary(productId, forceRefresh);
+        if (saved == null) {
+            long count = reviewRepository.countByProductIdAndIsVisibleTrue(productId);
+            throw new BusinessException(
+                    ErrorCode.BAD_REQUEST,
+                    "Sản phẩm cần tối thiểu 3 đánh giá hợp lệ để AI tổng hợp (hiện có " + count + ")"
+            );
+        }
+        return productMapper.toAiSummaryResponse(saved, product.getName(), saved.getAnalyzedReviewCount());
+    }
+
+    private ProductReviewSummary doRefreshSummary(Long productId, boolean forceRefresh) {
+        List<String> validComments = reviewRepository
+                .findByProductIdAndIsVisibleTrueOrderByCreatedAtDesc(productId, PageRequest.of(0, MAX_CONTEXT_REVIEWS))
+                .stream()
+                .map(Review::getComment)
+                .filter(comment -> comment != null && comment.trim().length() >= 5)
+                .toList();
+
+        if (validComments.size() < MIN_VALID_REVIEWS) {
+            return null;
+        }
+
+        ProductReviewSummary existing = summaryRepository.findByProductId(productId).orElse(null);
+        if (!forceRefresh && existing != null && existing.getAnalyzedReviewCount() > validComments.size() - TRIGGER_STEP) {
+            return existing;
+        }
+
+        Product product = productRepository.findById(productId).orElse(null);
+        if (product == null) {
+            return null;
+        }
+
+        ReviewSentimentAiResponse aiResult = aiIntegrationService.summarizeProductReviews(product.getName(), validComments);
+        int[] normalizedPercents = normalizeBreakdown(
+                aiResult.sentimentBreakdown().positivePercent(),
+                aiResult.sentimentBreakdown().neutralPercent(),
+                aiResult.sentimentBreakdown().negativePercent()
+        );
+
+        ProductReviewSummary target = existing != null ? existing : new ProductReviewSummary();
+        target.setProductId(productId);
+        target.setAnalyzedReviewCount(validComments.size());
+        target.setPositivePercent(normalizedPercents[0]);
+        target.setNeutralPercent(normalizedPercents[1]);
+        target.setNegativePercent(normalizedPercents[2]);
+        target.setOverallSentiment(normalizeSentimentLabel(aiResult.overallSentiment()));
+        try {
+            target.setProsJson(objectMapper.writeValueAsString(aiResult.pros() != null ? aiResult.pros() : List.of()));
+            target.setConsJson(objectMapper.writeValueAsString(aiResult.cons() != null ? aiResult.cons() : List.of()));
+        } catch (JsonProcessingException ex) {
+            throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, "Không thể xử lý dữ liệu tóm tắt AI", ex);
+        }
+        target.setSummaryText(aiResult.summaryText());
+        target.setLastUpdatedAt(Instant.now());
+
+        return summaryRepository.save(target);
+    }
+
+    private int[] normalizeBreakdown(int pos, int neu, int neg) {
+        int p = Math.max(0, Math.min(100, pos));
+        int n = Math.max(0, Math.min(100, neu));
+        int g = Math.max(0, Math.min(100, neg));
+        int sum = p + n + g;
+        if (sum == 100) {
+            return new int[]{p, n, g};
+        }
+        if (sum == 0) {
+            return new int[]{100, 0, 0};
+        }
+        int scaledP = Math.round((p * 100.0f) / sum);
+        int scaledN = Math.round((n * 100.0f) / sum);
+        int scaledG = 100 - scaledP - scaledN;
+        if (scaledG < 0) {
+            scaledP += scaledG;
+            scaledG = 0;
+        }
+        return new int[]{scaledP, scaledN, scaledG};
+    }
+
+    private String normalizeSentimentLabel(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "TÍCH CỰC";
+        }
+        String trimmed = raw.trim();
+        return trimmed.length() > 30 ? trimmed.substring(0, 30) : trimmed;
     }
 }

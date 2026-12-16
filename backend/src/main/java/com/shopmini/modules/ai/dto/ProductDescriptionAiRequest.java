@@ -1,15 +1,18 @@
 package com.shopmini.modules.ai.dto;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import jakarta.validation.constraints.NotBlank;
 
 public record ProductDescriptionAiRequest(
         @NotBlank(message = "Tên sản phẩm không được để trống")
         String productName,
-        @NotBlank(message = "Danh mục không được để trống")
         String categoryName,
-        @NotBlank(message = "Từ khóa kỹ thuật không được để trống")
+        Object specsJson,
         String keywords,
-        @NotBlank(message = "Phong cách hành văn không được để trống")
-        String toneOfVoice
+        @JsonAlias("tone")
+        String toneOfVoice,
+        String regenerateField,
+        String currentValue,
+        String extraInstruction
 ) {
 }
