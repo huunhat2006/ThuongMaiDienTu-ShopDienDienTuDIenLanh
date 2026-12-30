@@ -1,13 +1,21 @@
 # Đặc tả API Contract (RESTful Endpoints)
 
-Đường dẫn gốc `/api/v1`. Xem [hợp đồng và BR-01 đến BR-12](ai-driven/SPEC.md).
+Đường dẫn gốc `/api/v1`. Xem [mục lục chức năng và các quy tắc BR-01 đến BR-12](ai-driven/README.md).
+
+## Phản hồi dùng chung
+
+`ApiResponse<T>` gồm `success` dạng boolean, `code` bằng OK hoặc mã nghiệp vụ, `message`, `timestamp` theo ISO-8601 UTC, `data` kiểu T khi thành công và `errorCode` trùng `code` khi lỗi. Các trường null được bỏ qua. Phản hồi IPN theo giao thức riêng của từng cổng.
+
+Phân trang dùng `items`, `page` bắt đầu từ 1, `size`, `totalElements` và `totalPages`. Axios lấy `data` một lần và chuyển lỗi HTTP đến giao diện. Máy chủ tính tiền VND bằng BigDecimal. Khi mất mạng, giao diện không tự tạo giao dịch.
 
 ## 1. Auth & Profile (`/auth`, `/users`)
 - `POST /auth/register` — Đăng ký tài khoản (`ROLE_CUSTOMER`, BCrypt 10).
 - `POST /auth/login` — Đăng nhập, trả về `accessToken` (1h) & `refreshToken` (7d). Khóa 15 phút nếu sai > 5 lần.
 - `POST /auth/refresh` — Cấp lại `accessToken`.
 - `GET /users/me` & `PUT /users/me` — Xem/cập nhật hồ sơ.
-- `GET/POST/PUT/DELETE /users/me/addresses` — Quản lý sổ địa chỉ (tối đa 5 địa chỉ, 1 mặc định).
+- `PUT /users/me/password` — Đổi mật khẩu.
+- `GET /users/me/addresses`, `POST /users/me/addresses`, `PUT /users/me/addresses/{id}`, `DELETE /users/me/addresses/{id}` — Quản lý tối đa 5 địa chỉ.
+- `PUT /users/me/addresses/{id}/default` — Chọn địa chỉ mặc định duy nhất.
 
 ## 2. Catalog & Dynamic Spec Filter (`/categories`, `/brands`, `/products`)
 - `GET /categories`, `GET /brands` — Danh sách danh mục & thương hiệu đang hoạt động. Mỗi danh mục có `filterKeys`.
@@ -31,11 +39,14 @@
 ## 6. Admin (`/admin/**` — yêu cầu `ROLE_ADMIN`)
 
 - `GET /admin/dashboard/stats?range=7d|30d|12m` — KPI, danh sách vận hành, `trend`, `categories`, `statuses` và `sentiments`. Giữ `GET /admin/dashboard` cho tổng quan toàn thời gian.
+- `GET /admin/categories`, `GET /admin/brands`, `GET /admin/products`, `GET /admin/products/{id}`, `GET /admin/vouchers` — Dữ liệu quản trị danh mục, hãng, sản phẩm và voucher.
+- `GET /admin/orders`, `GET /admin/reviews`, `GET /admin/reviews/summaries` — Tra cứu đơn, bình luận và tóm tắt AI.
+- `PATCH /admin/products/{id}/status` — Chuyển trạng thái sản phẩm.
 - `POST/PUT/DELETE /admin/categories/**`, `/admin/brands/**`
 - `POST/PUT/DELETE /admin/products/**`, `/admin/variants/**`
 - `POST/PUT/DELETE /admin/vouchers/**`
 - `PATCH /admin/orders/{orderCode}/status` — Chuyển trạng thái theo State Machine.
 - `PATCH /admin/reviews/{reviewId}/visibility` — Ẩn/hiện bình luận.
-- `POST /admin/reviews/products/{productId}/ai-summary/refresh` — Làm mới tóm tắt AI thủ công.
+- `POST /admin/reviews/products/{productId}/ai-summary/refresh` — Làm mới tóm tắt AI thủ công. Có thể gọi cùng thao tác qua `POST /admin/ai/products/{productId}/summarize-reviews`.
 - `POST /admin/ai/products/generate-description` — Sinh mô tả sản phẩm toàn phần (3 tone giọng văn).
 - `POST /admin/ai/products/regenerate-field` — Tái tạo riêng 1 trường (`title_seo`, `short_description`, `detailed_description_html`, `highlights`, `suggested_tags`, `target_audience`).

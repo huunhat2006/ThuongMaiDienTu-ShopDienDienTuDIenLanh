@@ -6,6 +6,24 @@ Hệ thống vận hành theo mô hình **Multi-tiered Client-Server**:
 - **Backend (`backend/`)**: Java 17 + Spring Boot 3.x theo kiến trúc **Modular Monolith**. Mỗi phân hệ nghiệp vụ đóng gói Controller, Service, Repository, Entity và DTO riêng; giao tiếp ngoại vi qua `RestClient` và giao diện `AiIntegrationService`.
 - **Database (`database/`)**: MySQL 8.0 với kiểu `JSON` bản địa (`specs_json`, `attributes_json`, `pros_json`, `cons_json`), `FULLTEXT` index và transaction ACID.
 
+### Cấu hình của Shop Mini
+
+React 18 chạy trên Vite, quản lý trạng thái bằng Redux Toolkit, điều hướng bằng React Router và dùng Tailwind CSS. Axios gửi yêu cầu tới Spring Boot 3.3.5 qua `/api/v1`. Backend dùng Gradle, Spring Security, JWT và JPA. Các schema phản hồi Gemini nằm tại `backend/src/main/resources/prompts/schemas/`.
+
+### Dữ liệu MySQL
+
+Mốc 12 bảng của đề khác với 14 bảng nghiệp vụ do V1–V4 tạo trong repo, chưa tính `flyway_schema_history`.
+
+| Phạm vi | Bảng |
+|---|---|
+| Tài khoản | users, user_addresses |
+| Danh mục | categories, brands, products, product_variants |
+| Giỏ và voucher | carts, cart_items, vouchers |
+| Đơn và thanh toán | orders, order_items, payment_transactions |
+| Đánh giá | reviews, product_review_summaries |
+
+V5 giữ nguyên số bảng, thêm `cart_items.added_price`, `products.content_json` và chỉ mục trên `orders(created_at, order_status)`. S1–S4 nạp 6 danh mục, 12 thương hiệu, 180 sản phẩm và 361 SKU. Xem [tài liệu theo chức năng](ai-driven/README.md).
+
 ## 2. Máy trạng thái Đơn hàng (`OrderStateMachine`)
 - `PENDING_PAYMENT` → `CONFIRMED` (IPN thành công) | `CANCELLED` (Khách hủy / Quá hạn 15 phút)
 - `PENDING_CONFIRMATION` (COD) → `CONFIRMED` | `CANCELLED`

@@ -61,4 +61,4 @@ Truy cập http://localhost:5173 và /admin với tài khoản phù hợp. FE m�
 
 Từ infra, sao chép .env.example thành .env nếu chưa có. Đặt DB_PASSWORD, MYSQL_ROOT_PASSWORD và JWT_SECRET, chỉnh FRONTEND_URL=http://localhost cho Nginx cổng 80. Chạy `docker compose up -d --build`. Nạp seed vào MySQL của Compose một lần theo bước 2. Hướng dẫn này không yêu cầu xóa volume.
 
-Xem [kiểm thử](ai-driven/HARNESS.md), [hợp đồng API](ai-driven/SPEC.md), [Gemini](AI_GEMINI_INTEGRATION.md) và [thanh toán](PAYMENT_SANDBOX_GUIDE.md).
+Xem [kiểm thử](ai-driven/HARNESS.md), [tài liệu từng chức năng](ai-driven/README.md), [hợp đồng API](API_CONTRACT.md), [Gemini](AI_GEMINI_INTEGRATION.md) và [thanh toán](PAYMENT_SANDBOX_GUIDE.md).
