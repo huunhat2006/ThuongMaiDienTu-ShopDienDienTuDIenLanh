@@ -17,7 +17,13 @@ import {
 import { logout } from '../../store/authSlice.js';
 import { clearCartLocal } from '../../store/cartSlice.js';
 import { hasAdminRole } from '../../utils/jwt.js';
-import { POPULAR_KEYWORDS } from '../../data/mockData.js';
+const POPULAR_KEYWORDS = [
+  'Điều hòa Inverter 1.5HP',
+  'Tủ lạnh Side by Side',
+  'Smart TV 4K',
+  'Máy giặt cửa ngang',
+  'Máy lọc không khí HEPA',
+];
 import { formatVnd } from '../../utils/formatCurrency.js';
 
 export default function Header() {
@@ -226,7 +232,7 @@ export default function Header() {
           >
             <ShoppingCart className="w-7 h-7" />
             {isAuthenticated && totalSkuCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 min-w-[20px] h-5 px-1 rounded-full bg-[#EE4D2D] text-white text-[11px] font-bold flex items-center justify-center border-2 border-[#14B8A6]">
+              <span className="absolute -top-0.5 -right-0.5 min-w-[20px] h-5 px-1 rounded-full bg-[#0D9488] text-white text-[11px] font-bold flex items-center justify-center border-2 border-[#14B8A6]">
                 {totalSkuCount}
               </span>
             )}
@@ -291,7 +297,7 @@ export default function Header() {
                       </span>
                       <Link
                         to="/cart"
-                        className="bg-[#EE4D2D] hover:bg-[#D73211] text-white px-4 py-1.5 rounded text-xs font-semibold"
+                        className="bg-[#0D9488] hover:bg-[#0F766E] text-white px-4 py-1.5 rounded text-xs font-semibold"
                       >
                         Xem Giỏ Hàng
                       </Link>

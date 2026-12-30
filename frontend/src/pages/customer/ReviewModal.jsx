@@ -71,6 +71,7 @@ export default function ReviewModal({ isOpen, item, orderCode, onClose, onSubmit
           </label>
           <textarea
             rows={4}
+            maxLength={2000}
             required
             value={comment}
             onChange={(e) => setComment(e.target.value)}
@@ -92,7 +93,7 @@ export default function ReviewModal({ isOpen, item, orderCode, onClose, onSubmit
           <button
             type="submit"
             disabled={submitting}
-            className="bg-[#EE4D2D] hover:bg-[#D73211] text-white px-5 py-2 rounded-lg text-sm font-bold disabled:opacity-60"
+            className="bg-[#0D9488] hover:bg-[#0F766E] text-white px-5 py-2 rounded-lg text-sm font-bold disabled:opacity-60"
           >
             {submitting ? 'Đang gửi...' : 'Hoàn thành'}
           </button>

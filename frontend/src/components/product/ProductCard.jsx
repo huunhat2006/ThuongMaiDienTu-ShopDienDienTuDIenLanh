@@ -11,7 +11,7 @@ export default function ProductCard({ product }) {
 
   return (
     <Link
-      to={`/products/${product.slug}`}
+      to={`/products/${product.slug}${defaultVariant ? `?variantId=${defaultVariant.id}` : ''}`}
       className="group bg-white rounded-md border border-slate-100 hover:border-[#0D9488]/60 hover:shadow-md hover:-translate-y-0.5 transition duration-200 flex flex-col overflow-hidden"
     >
       <div className="relative aspect-square bg-slate-50 overflow-hidden">
@@ -65,10 +65,10 @@ export default function ProductCard({ product }) {
             )}
           </div>
 
-          <div className="flex items-center justify-between mt-1.5 text-[11px] text-slate-500">
+          <div className="flex flex-wrap items-center justify-between gap-1 mt-1.5 text-[11px] text-slate-500">
             <span className="inline-flex items-center gap-0.5 text-amber-500 font-medium">
               <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-              {product.rating?.toFixed(1) || '4.8'}
+              {product.reviewCount ? product.rating.toFixed(1) : 'Chưa có đánh giá'}
             </span>
             <span>Đã bán {product.soldCount || 0}</span>
           </div>

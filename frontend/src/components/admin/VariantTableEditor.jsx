@@ -5,7 +5,7 @@ export default function VariantTableEditor({ variants = [], onChange }) {
     onChange([
       ...variants,
       {
-        id: Date.now(),
+        id: null,
         skuCode: '',
         variantName: '',
         attributesText: '{"color":"Trắng"}',
@@ -44,7 +44,7 @@ export default function VariantTableEditor({ variants = [], onChange }) {
             {variants.map((v, idx) => {
               const priceInvalid = Number(v.salePrice) > Number(v.originalPrice);
               return (
-                <tr key={v.id || idx} className="align-top">
+                <tr key={v.id ?? 'new-' + idx} className="align-top">
                   <td className="p-2.5">
                     <input
                       type="text"

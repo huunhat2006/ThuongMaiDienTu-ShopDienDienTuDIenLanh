@@ -1,8 +1,8 @@
 import { Link } from 'react-router-dom';
 import { ShieldCheck, Truck, Headphones, CreditCard } from 'lucide-react';
-import { CATEGORIES } from '../../data/mockData.js';
 
-export default function Footer() {
+
+export default function Footer({ categories }) {
   return (
     <footer className="bg-white border-t-4 border-[#0D9488] mt-12 text-slate-600">
       <div className="max-w-7xl mx-auto px-4 py-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 text-sm">
@@ -19,7 +19,7 @@ export default function Footer() {
         <div>
           <h4 className="font-bold text-slate-900 mb-3">NGÀNH HÀNG ĐIỆN MÁY</h4>
           <ul className="space-y-2 text-xs">
-            {CATEGORIES.map((cat) => (
+            {categories.map((cat) => (
               <li key={cat.id}>
                 <Link
                   to={`/products?categoryId=${cat.id}`}

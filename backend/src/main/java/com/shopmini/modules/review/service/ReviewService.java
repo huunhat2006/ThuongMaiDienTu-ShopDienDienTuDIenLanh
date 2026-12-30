@@ -164,6 +164,8 @@ public class ReviewService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy đánh giá"));
         review.setVisible(isVisible);
         Review saved = reviewRepository.save(review);
+        summaryRepository.findByProductId(review.getProductId()).ifPresent(summaryRepository::delete);
+        eventPublisher.publishEvent(new ReviewCreatedEvent(review.getProductId()));
 
         String productName = productRepository.findById(saved.getProductId())
                 .map(Product::getName)

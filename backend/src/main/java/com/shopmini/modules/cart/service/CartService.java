@@ -20,8 +20,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class CartService {
@@ -29,7 +27,6 @@ public class CartService {
     private final CartRepository cartRepository;
     private final CartItemRepository cartItemRepository;
     private final ProductVariantRepository variantRepository;
-    private final Map<Long, BigDecimal> addedPriceSnapshot = new ConcurrentHashMap<>();
 
     public CartService(
             CartRepository cartRepository,
@@ -52,7 +49,7 @@ public class CartService {
         ProductVariant variant = variantRepository.findWithProductById(request.variantId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy biến thể SKU"));
 
-        if (!variant.getProduct().isActive()) {
+        if (!available(variant.getProduct())) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "Sản phẩm hiện không khả dụng");
         }
 
@@ -62,7 +59,7 @@ public class CartService {
 
         int currentQty = item != null ? item.getQuantity() : 0;
         int nextQty = currentQty + request.quantity();
-        if (nextQty > variant.getStockQuantity()) {
+        if (nextQty <= 0 || nextQty > variant.getStockQuantity()) {
             throw new BusinessException(
                     ErrorCode.INSUFFICIENT_STOCK,
                     "Tồn kho tối đa chỉ còn " + variant.getStockQuantity() + " sản phẩm"
@@ -75,8 +72,8 @@ public class CartService {
             item.setVariant(variant);
         }
         item.setQuantity(nextQty);
-        CartItem saved = cartItemRepository.save(item);
-        addedPriceSnapshot.put(saved.getId(), variant.getSalePrice());
+        item.setAddedPrice(variant.getSalePrice());
+        cartItemRepository.save(item);
 
         cart.setUpdatedAt(Instant.now());
         cartRepository.save(cart);
@@ -89,7 +86,7 @@ public class CartService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Sản phẩm không có trong giỏ hàng"));
 
         ProductVariant variant = item.getVariant();
-        if (!variant.getProduct().isActive()) {
+        if (!available(variant.getProduct())) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "Sản phẩm hiện đã ngừng kinh doanh");
         }
         if (request.quantity() > variant.getStockQuantity()) {
@@ -101,7 +98,7 @@ public class CartService {
 
         item.setQuantity(request.quantity());
         cartItemRepository.save(item);
-        addedPriceSnapshot.put(item.getId(), variant.getSalePrice());
+        item.setAddedPrice(variant.getSalePrice());
 
         Cart cart = item.getCart();
         cart.setUpdatedAt(Instant.now());
@@ -116,7 +113,6 @@ public class CartService {
 
         Long cartId = item.getCart().getId();
         cartItemRepository.delete(item);
-        addedPriceSnapshot.remove(itemId);
 
         Cart cart = item.getCart();
         cart.setUpdatedAt(Instant.now());
@@ -130,12 +126,12 @@ public class CartService {
             return;
         }
         cartRepository.findByUserId(userId).ifPresent(cart -> {
-            List<CartItem> existing = cartItemRepository.findByCartIdOrderByIdAsc(cart.getId());
-            existing.stream()
-                    .filter(ci -> variantIds.contains(ci.getVariant().getId()))
-                    .forEach(ci -> addedPriceSnapshot.remove(ci.getId()));
             cartItemRepository.deleteByCartIdAndVariantIdIn(cart.getId(), variantIds);
         });
+    }
+
+    private boolean available(Product product) {
+        return product.isActive() && product.getBrand().isActive() && product.getCategory().isActive();
     }
 
     private Cart getOrCreateCart(Long userId) {
@@ -152,9 +148,8 @@ public class CartService {
         List<CartItemResponse> responses = items.stream().map(ci -> {
             ProductVariant v = ci.getVariant();
             Product p = v.getProduct();
-            BigDecimal baseline = addedPriceSnapshot.computeIfAbsent(ci.getId(), k -> v.getSalePrice());
-            boolean priceChanged = baseline.compareTo(v.getSalePrice()) != 0;
-            boolean productHidden = !p.isActive();
+            boolean priceChanged = ci.getAddedPrice() != null && ci.getAddedPrice().compareTo(v.getSalePrice()) != 0;
+            boolean productHidden = !available(p);
             boolean outOfStock = v.getStockQuantity() <= 0;
             boolean exceedsStock = ci.getQuantity() > v.getStockQuantity();
 

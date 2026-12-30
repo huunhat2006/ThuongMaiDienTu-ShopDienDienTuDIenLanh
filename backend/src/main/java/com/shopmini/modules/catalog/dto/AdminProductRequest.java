@@ -22,10 +22,15 @@ public record AdminProductRequest(
         String status,
         @Min(value = 0, message = "Thời gian bảo hành phải >= 0")
         Integer warrantyMonths,
+        @Size(max = 255)
         String titleSeo,
         String shortDescription,
         String detailedDescription,
         Map<String, Object> specs,
+        @Size(max = 10) List<String> images,
+        List<String> highlights,
+        List<String> suggestedTags,
+        String targetAudience,
         @Valid
         List<AdminVariantRequest> variants
 ) {

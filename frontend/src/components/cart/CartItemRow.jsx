@@ -9,7 +9,7 @@ export default function CartItemRow({
   onUpdateQty,
   onRemove,
 }) {
-  const outOfStock = item.stockQuantity <= 0;
+  const outOfStock = item.productHidden || item.stockQuantity <= 0;
   const exceedsStock = item.quantity > item.stockQuantity;
 
   return (

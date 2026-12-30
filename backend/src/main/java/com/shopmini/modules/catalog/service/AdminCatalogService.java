@@ -295,6 +295,9 @@ public class AdminCatalogService {
         Product product = productRepository.findWithAssociationsById(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy sản phẩm"));
         product.setActive("ACTIVE".equalsIgnoreCase(status));
+        var content = new java.util.LinkedHashMap<>(productMapper.parseMap(product.getContentJson()));
+        content.put("draft", "DRAFT".equalsIgnoreCase(status));
+        product.setContentJson(productMapper.writeJson(content, "{}"));
         productRepository.save(product);
         return getAdminProductById(id);
     }
@@ -384,6 +387,18 @@ public class AdminCatalogService {
         );
         product.setWarrantyMonths(request.warrantyMonths() != null ? request.warrantyMonths() : 12);
         product.setSpecsJson(productMapper.writeJson(request.specs(), "{}"));
+        var content = new java.util.LinkedHashMap<>(productMapper.parseMap(product.getContentJson()));
+        if (request.images() != null) {
+            if (request.images().stream().anyMatch(url -> url == null || !url.matches("https?://[^\\s]+|/(?!/)[^\\s]+"))) {
+                throw new BusinessException(ErrorCode.BAD_REQUEST, "URL ảnh sản phẩm không hợp lệ");
+            }
+            content.put("images", request.images());
+        }
+        if (request.highlights() != null) content.put("highlights", request.highlights());
+        if (request.suggestedTags() != null) content.put("suggestedTags", request.suggestedTags());
+        if (request.targetAudience() != null) content.put("targetAudience", request.targetAudience());
+        if (request.status() != null) content.put("draft", "DRAFT".equals(request.status()));
+        product.setContentJson(productMapper.writeJson(content, "{}"));
         if (StringUtils.hasText(request.status())) {
             product.setActive("ACTIVE".equalsIgnoreCase(request.status().trim()));
         }

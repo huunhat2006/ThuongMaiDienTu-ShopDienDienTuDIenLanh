@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { SlidersHorizontal, X } from 'lucide-react';
 import { storefrontApi } from '../../api/storefrontApi.js';
@@ -19,44 +19,30 @@ export default function CatalogPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
 
-  const [filters, setFilters] = useState({
+  const filters = useMemo(() => ({
+    ...Object.fromEntries(searchParams),
+    categoryId: Number(searchParams.get('categoryId')) || null,
+    brandIds: searchParams.getAll('brandIds').map(Number),
     keyword: searchParams.get('keyword') || '',
-    categoryId: searchParams.get('categoryId') ? Number(searchParams.get('categoryId')) : null,
-    brandIds: [],
-    minPrice: '',
-    maxPrice: '',
-    inverter: searchParams.get('inverter') === 'true' ? true : null,
-    powerHp: '',
-    powerWattsRange: '',
-    capacityRange: '',
-    screenInch: '',
-    gasType: '',
+    inverter: searchParams.has('inverter') ? searchParams.get('inverter') === 'true' : null,
     sort: searchParams.get('sort') || 'relevant',
-    page: 1,
-  });
-
+    page: Math.max(1, Number(searchParams.get('page')) || 1),
+  }), [searchParams]);
+  const [error, setError] = useState('');
   const [result, setResult] = useState({ items: [], totalElements: 0, totalPages: 1 });
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    setFilters((prev) => ({
-      ...prev,
-      keyword: searchParams.get('keyword') || '',
-      categoryId: searchParams.get('categoryId') ? Number(searchParams.get('categoryId')) : null,
-      inverter: searchParams.get('inverter') === 'true' ? true : prev.inverter,
-      sort: searchParams.get('sort') || prev.sort,
-      page: 1,
-    }));
-  }, [searchParams]);
-
-  useEffect(() => {
     let active = true;
     setLoading(true);
+    setError('');
     storefrontApi.getProducts({ ...filters, size: 12 }).then((res) => {
       if (active) {
         setResult(res);
         setLoading(false);
       }
+    }).catch(err => {
+      if (active) { setLoading(false); setError(err.message); }
     });
     return () => {
       active = false;
@@ -64,27 +50,18 @@ export default function CatalogPage() {
   }, [filters]);
 
   const updateFilters = (patch) => {
-    setFilters((prev) => ({ ...prev, ...patch }));
+    const next = new URLSearchParams(searchParams);
+    if ('categoryId' in patch) {
+      for (const key of ['powerHp', 'powerWattsRange', 'screenInch', 'gasType', 'inverter', 'capacityRange', 'capacityLiters']) next.delete(key);
+    }
+    for (const [key, value] of Object.entries(patch)) {
+      next.delete(key);
+      if (value == null || value === '') continue;
+      for (const item of [value].flat()) next.append(key, item);
+    }
+    setSearchParams(next);
   };
-
-  const resetAll = () => {
-    setSearchParams({});
-    setFilters({
-      keyword: '',
-      categoryId: null,
-      brandIds: [],
-      minPrice: '',
-      maxPrice: '',
-      inverter: null,
-      powerHp: '',
-      powerWattsRange: '',
-      capacityRange: '',
-      screenInch: '',
-      gasType: '',
-      sort: 'relevant',
-      page: 1,
-    });
-  };
+  const resetAll = () => setSearchParams({});
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-5">
@@ -169,7 +146,7 @@ export default function CatalogPage() {
           </div>
 
           {/* Product Grid */}
-          {loading ? (
+          {error ? <p role="alert" className="p-4 text-red-700">{error}</p> : loading ? (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
               {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
                 <div key={n} className="bg-white rounded-md h-72 animate-pulse border border-slate-100" />

@@ -8,6 +8,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Collection;
@@ -19,13 +21,19 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @EntityGraph(attributePaths = {"voucher", "user"})
     Optional<Order> findByOrderCode(String orderCode);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Order> findLockedByOrderCode(String orderCode);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Order> findLockedById(Long id);
+
     @EntityGraph(attributePaths = {"voucher", "user"})
     Optional<Order> findWithAssociationsById(Long id);
 
     @EntityGraph(attributePaths = {"voucher"})
     List<Order> findByUserIdOrderByCreatedAtDescIdDesc(Long userId);
 
-    @EntityGraph(attributePaths = {"voucher"})
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<Order> findByOrderStatusAndCreatedAtBefore(OrderStatus status, Instant cutoff);
 
     @EntityGraph(attributePaths = {"voucher"})

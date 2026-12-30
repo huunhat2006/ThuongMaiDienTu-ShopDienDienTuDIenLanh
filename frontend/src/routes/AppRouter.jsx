@@ -14,13 +14,15 @@ import CartPage from '../pages/customer/CartPage.jsx';
 import CheckoutPage from '../pages/customer/CheckoutPage.jsx';
 import PaymentResultPage from '../pages/customer/PaymentResultPage.jsx';
 import AccountPage from '../pages/customer/AccountPage.jsx';
-import AdminDashboardPage from '../pages/admin/AdminDashboardPage.jsx';
+import { lazy, Suspense } from 'react';
 import AdminCatalogPage from '../pages/admin/AdminCatalogPage.jsx';
 import AdminProductsPage from '../pages/admin/AdminProductsPage.jsx';
 import AdminProductFormPage from '../pages/admin/AdminProductFormPage.jsx';
 import AdminOrdersPage from '../pages/admin/AdminOrdersPage.jsx';
 import AdminVouchersPage from '../pages/admin/AdminVouchersPage.jsx';
 import AdminReviewsPage from '../pages/admin/AdminReviewsPage.jsx';
+
+const AdminDashboardPage = lazy(() => import('../pages/admin/AdminDashboardPage.jsx'));
 
 export default function AppRouter() {
   return (
@@ -49,7 +51,7 @@ export default function AppRouter() {
 
       <Route element={<AdminRouteGuard />}>
         <Route element={<AdminLayout />}>
-          <Route path="/admin" element={<AdminDashboardPage />} />
+          <Route path="/admin" element={<Suspense fallback={<div role="status">Đang tải thống kê…</div>}><AdminDashboardPage /></Suspense>} />
           <Route path="/admin/catalog" element={<AdminCatalogPage />} />
           <Route path="/admin/products" element={<AdminProductsPage />} />
           <Route path="/admin/products/new" element={<AdminProductFormPage />} />

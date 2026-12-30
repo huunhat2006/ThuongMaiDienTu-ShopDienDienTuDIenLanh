@@ -78,6 +78,7 @@ public class VnpayGatewayStrategy implements PaymentGatewayStrategy {
         if (!StringUtils.hasText(hashSecret) || payload == null) {
             return false;
         }
+        if (!tmnCode.equals(payload.getOrDefault("vnp_TmnCode", tmnCode))) return false;
         String receivedHash = payload.get("vnp_SecureHash");
         if (!StringUtils.hasText(receivedHash)) {
             return false;

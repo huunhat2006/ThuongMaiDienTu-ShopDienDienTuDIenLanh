@@ -3,13 +3,14 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 export default function Pagination({ page = 1, totalPages = 1, onPageChange }) {
   if (totalPages <= 1) return null;
 
-  const pages = Array.from({ length: totalPages }, (_, i) => i + 1);
+  const start = Math.max(1, Math.min(page - 2, totalPages - 4));
+  const pages = Array.from({ length: Math.min(totalPages, 5) }, (_, i) => start + i);
 
   return (
     <div className="flex items-center justify-center gap-1.5 mt-6">
       <button
         type="button"
-        disabled={page <= 1}
+        aria-label="Trang trước" disabled={page <= 1}
         onClick={() => onPageChange(page - 1)}
         className="p-2 rounded border border-slate-200 bg-white text-slate-600 hover:border-[#0D9488] hover:text-[#0D9488] disabled:opacity-40 disabled:pointer-events-none"
       >
@@ -18,6 +19,7 @@ export default function Pagination({ page = 1, totalPages = 1, onPageChange }) {
       {pages.map((p) => (
         <button
           key={p}
+          aria-current={page === p ? 'page' : undefined}
           type="button"
           onClick={() => onPageChange(p)}
           className={`min-w-[36px] h-9 px-2.5 rounded text-sm font-medium transition ${
@@ -31,7 +33,7 @@ export default function Pagination({ page = 1, totalPages = 1, onPageChange }) {
       ))}
       <button
         type="button"
-        disabled={page >= totalPages}
+        aria-label="Trang sau" disabled={page >= totalPages}
         onClick={() => onPageChange(page + 1)}
         className="p-2 rounded border border-slate-200 bg-white text-slate-600 hover:border-[#0D9488] hover:text-[#0D9488] disabled:opacity-40 disabled:pointer-events-none"
       >

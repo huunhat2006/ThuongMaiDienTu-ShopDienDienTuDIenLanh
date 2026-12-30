@@ -11,7 +11,8 @@ const axiosClient = axios.create({
   headers: {
     'Content-Type': 'application/json',
   },
-  timeout: 4500,
+  paramsSerializer: { indexes: null },
+  timeout: 10000,
 });
 
 axiosClient.interceptors.request.use((config) => {
@@ -23,7 +24,11 @@ axiosClient.interceptors.request.use((config) => {
 });
 
 axiosClient.interceptors.response.use(
-  (response) => response.data,
+  (response) => {
+    const body = response.data;
+    if (body?.success !== true) return Promise.reject({ message: body?.message || 'Phản hồi không hợp lệ.' });
+    return body.data;
+  },
   (error) => {
     const isNetworkError = !error.response;
     if (error.response?.status === 401) {

@@ -10,6 +10,8 @@ import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Repository
 public class ProductSearchRepository {
@@ -20,7 +22,9 @@ public class ProductSearchRepository {
         this.entityManager = entityManager;
     }
 
-    public PageResponse<Long> searchProductIds(
+    public record SearchResult(PageResponse<Long> page, Set<Long> variantIds) {}
+
+    public SearchResult searchProductIds(
             String keyword,
             Long categoryId,
             List<Long> brandIds,
@@ -49,20 +53,17 @@ public class ProductSearchRepository {
             where.append(" AND p.brand_id IN :brandIds ");
             params.put("brandIds", brandIds);
         }
-        if (minPrice != null || maxPrice != null) {
-            where.append(" AND EXISTS (SELECT 1 FROM product_variants pv_pr WHERE pv_pr.product_id = p.id ");
-            if (minPrice != null) {
-                where.append(" AND pv_pr.sale_price >= :minPrice ");
-                params.put("minPrice", minPrice);
-            }
-            if (maxPrice != null) {
-                where.append(" AND pv_pr.sale_price <= :maxPrice ");
-                params.put("maxPrice", maxPrice);
-            }
-            where.append(") ");
+        if (minPrice != null) {
+            where.append(" AND pv.sale_price >= :minPrice ");
+            params.put("minPrice", minPrice);
         }
-        if (Boolean.TRUE.equals(inverter)) {
-            where.append(" AND p.spec_inverter = TRUE ");
+        if (maxPrice != null) {
+            where.append(" AND pv.sale_price <= :maxPrice ");
+            params.put("maxPrice", maxPrice);
+        }
+        if (inverter != null) {
+            where.append(" AND JSON_EXTRACT(p.specs_json, '$.inverter') IS NOT NULL AND p.spec_inverter = :inverter ");
+            params.put("inverter", inverter);
         }
         if (StringUtils.hasText(gasType)) {
             where.append(" AND p.spec_gas_type = :gasType ");
@@ -70,11 +71,8 @@ public class ProductSearchRepository {
         }
         if (StringUtils.hasText(powerHp)) {
             where.append("""
-                     AND (EXISTS (
-                        SELECT 1 FROM product_variants pv_hp
-                        WHERE pv_hp.product_id = p.id
-                          AND JSON_UNQUOTE(JSON_EXTRACT(pv_hp.attributes_json, '$.power_hp')) = :powerHp
-                     ) OR JSON_UNQUOTE(JSON_EXTRACT(p.specs_json, '$.power_hp')) = :powerHp)
+                    AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(pv.attributes_json, '$.power_hp')),
+                        JSON_UNQUOTE(JSON_EXTRACT(p.specs_json, '$.power_hp'))) = :powerHp
                     """);
             params.put("powerHp", powerHp.trim());
         }
@@ -82,30 +80,24 @@ public class ProductSearchRepository {
         appendCapacityFilter(where, params, capacityRange, capacityLiters);
         appendScreenInchFilter(where, params, screenInch);
 
-        String countSql = """
-                SELECT COUNT(DISTINCT p.id)
+        String from = """
                 FROM products p
                 JOIN categories c ON c.id = p.category_id
                 JOIN brands b ON b.id = p.brand_id
+                JOIN product_variants pv ON pv.product_id = p.id
                 """ + where;
 
-        Query countQuery = entityManager.createNativeQuery(countSql);
+        Query countQuery = entityManager.createNativeQuery("SELECT COUNT(DISTINCT p.id) " + from);
         params.forEach(countQuery::setParameter);
         long totalElements = ((Number) countQuery.getSingleResult()).longValue();
 
         int safeSize = Math.max(1, Math.min(size, 100));
         int safePage = Math.max(1, page);
         int totalPages = Math.max(1, (int) Math.ceil((double) totalElements / safeSize));
-        int offset = (safePage - 1) * safeSize;
+        long offset = (long) (safePage - 1) * safeSize;
 
         String orderClause = resolveOrderClause(sort);
-        String selectSql = """
-                SELECT p.id
-                FROM products p
-                JOIN categories c ON c.id = p.category_id
-                JOIN brands b ON b.id = p.brand_id
-                LEFT JOIN product_variants pv ON pv.product_id = p.id
-                """ + where + " GROUP BY p.id " + orderClause + " LIMIT :limit OFFSET :offset ";
+        String selectSql = "SELECT p.id " + from + " GROUP BY p.id " + orderClause + " LIMIT :limit OFFSET :offset ";
 
         Query dataQuery = entityManager.createNativeQuery(selectSql);
         params.forEach(dataQuery::setParameter);
@@ -116,7 +108,19 @@ public class ProductSearchRepository {
         List<Number> rows = dataQuery.getResultList();
         List<Long> ids = rows.stream().map(Number::longValue).toList();
 
-        return new PageResponse<>(ids, safePage, safeSize, totalElements, totalPages);
+        var idPage = new PageResponse<>(ids, safePage, safeSize, totalElements, totalPages);
+        boolean variantFilter = minPrice != null || maxPrice != null || StringUtils.hasText(powerHp)
+                || StringUtils.hasText(capacityRange) || capacityLiters != null || StringUtils.hasText(screenInch);
+        if (!variantFilter || ids.isEmpty()) {
+            return new SearchResult(idPage, Set.of());
+        }
+
+        Query variants = entityManager.createNativeQuery("SELECT pv.id " + from + " AND p.id IN :ids");
+        params.forEach(variants::setParameter);
+        variants.setParameter("ids", ids);
+        @SuppressWarnings("unchecked")
+        List<Number> matches = variants.getResultList();
+        return new SearchResult(idPage, matches.stream().map(Number::longValue).collect(Collectors.toSet()));
     }
 
     public List<Long> findAdminProductIds(String keyword, Long categoryId, Long brandId, String status) {
@@ -153,7 +157,9 @@ public class ProductSearchRepository {
             if ("ACTIVE".equals(normalizedStatus)) {
                 sql.append(" AND p.is_active = TRUE ");
             } else if ("HIDDEN".equals(normalizedStatus) || "DRAFT".equals(normalizedStatus)) {
-                sql.append(" AND p.is_active = FALSE ");
+                sql.append(" AND p.is_active = FALSE ")
+                        .append(" AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(p.content_json, '$.draft')), 'false') = :draft ");
+                params.put("draft", Boolean.toString("DRAFT".equals(normalizedStatus)));
             }
         }
         sql.append(" ORDER BY p.id DESC ");
@@ -222,68 +228,30 @@ public class ProductSearchRepository {
             String capacityRange,
             Integer capacityLiters
     ) {
+        String expr = "CAST(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(pv.attributes_json, '$.capacity_liters')), "
+                + "JSON_UNQUOTE(JSON_EXTRACT(p.specs_json, '$.capacity_liters'))) AS DECIMAL(10,2))";
         if (capacityLiters != null) {
-            where.append("""
-                     AND EXISTS (
-                         SELECT 1 FROM product_variants pv_cap
-                         WHERE pv_cap.product_id = p.id
-                           AND JSON_EXTRACT(pv_cap.attributes_json, '$.capacity_liters') IS NOT NULL
-                           AND CAST(JSON_UNQUOTE(JSON_EXTRACT(pv_cap.attributes_json, '$.capacity_liters')) AS UNSIGNED) = :capacityLiters
-                     )
-                    """);
+            where.append(" AND ").append(expr).append(" = :capacityLiters ");
             params.put("capacityLiters", capacityLiters);
-            return;
-        }
-        if (!StringUtils.hasText(capacityRange)) {
-            return;
-        }
-        String expr = "CAST(JSON_UNQUOTE(JSON_EXTRACT(pv_cap.attributes_json, '$.capacity_liters')) AS DECIMAL(10,2))";
-        String condition = switch (capacityRange.trim()) {
-            case "lt250" -> expr + " < 250";
-            case "250-400" -> expr + " BETWEEN 250 AND 400";
-            case "gt400" -> expr + " > 400";
-            default -> null;
-        };
-        if (condition != null) {
-            where.append("""
-                     AND EXISTS (
-                         SELECT 1 FROM product_variants pv_cap
-                         WHERE pv_cap.product_id = p.id
-                           AND JSON_EXTRACT(pv_cap.attributes_json, '$.capacity_liters') IS NOT NULL
-                           AND\s""").append(condition).append(" ) ");
+        } else if (StringUtils.hasText(capacityRange)) {
+            switch (capacityRange.trim()) {
+                case "lt250" -> where.append(" AND ").append(expr).append(" < 250 ");
+                case "250-400" -> where.append(" AND ").append(expr).append(" BETWEEN 250 AND 400 ");
+                case "gt400" -> where.append(" AND ").append(expr).append(" > 400 ");
+            }
         }
     }
 
     private void appendScreenInchFilter(StringBuilder where, Map<String, Object> params, String screenInch) {
-        if (!StringUtils.hasText(screenInch)) {
-            return;
-        }
-        String trimmed = screenInch.trim();
-        if (trimmed.endsWith("+")) {
-            int minInch = parsePositiveInt(trimmed.substring(0, trimmed.length() - 1), 65);
-            where.append("""
-                     AND EXISTS (
-                         SELECT 1 FROM product_variants pv_scr
-                         WHERE pv_scr.product_id = p.id
-                           AND JSON_EXTRACT(pv_scr.attributes_json, '$.screen_inch') IS NOT NULL
-                           AND CAST(JSON_UNQUOTE(JSON_EXTRACT(pv_scr.attributes_json, '$.screen_inch')) AS UNSIGNED) >= :minScreenInch
-                     )
-                    """);
-            params.put("minScreenInch", minInch);
-        } else {
-            int exactInch = parsePositiveInt(trimmed, -1);
-            if (exactInch > 0) {
-                where.append("""
-                         AND EXISTS (
-                             SELECT 1 FROM product_variants pv_scr
-                             WHERE pv_scr.product_id = p.id
-                               AND JSON_EXTRACT(pv_scr.attributes_json, '$.screen_inch') IS NOT NULL
-                               AND CAST(JSON_UNQUOTE(JSON_EXTRACT(pv_scr.attributes_json, '$.screen_inch')) AS UNSIGNED) = :exactScreenInch
-                         )
-                        """);
-                params.put("exactScreenInch", exactInch);
-            }
-        }
+        if (!StringUtils.hasText(screenInch)) return;
+        String value = screenInch.trim();
+        boolean minimum = value.endsWith("+");
+        int size = parsePositiveInt(minimum ? value.substring(0, value.length() - 1) : value, -1);
+        if (size <= 0) return;
+        where.append(" AND CAST(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(pv.attributes_json, '$.screen_inch')), ")
+                .append("JSON_UNQUOTE(JSON_EXTRACT(p.specs_json, '$.screen_inch'))) AS DECIMAL(8,2)) ")
+                .append(minimum ? ">= " : "= ").append(":screenInch ");
+        params.put("screenInch", size);
     }
 
     private String resolveOrderClause(String sort) {

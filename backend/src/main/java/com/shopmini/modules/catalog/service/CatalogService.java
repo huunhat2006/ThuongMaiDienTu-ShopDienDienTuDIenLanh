@@ -30,12 +30,16 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.IntStream;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
 @Transactional(readOnly = true)
 public class CatalogService {
+    private static final List<String> FILTER_KEYS = List.of(
+            "inverter", "power_hp", "power_watts", "capacity_liters", "screen_inch", "gas_type");
 
     private final CategoryRepository categoryRepository;
     private final BrandRepository brandRepository;
@@ -68,8 +72,13 @@ public class CatalogService {
 
     public List<CategoryResponse> getActiveCategories() {
         Map<Long, Long> counts = new HashMap<>();
-        for (Object[] row : categoryRepository.countActiveProductsByCategory()) {
-            counts.put(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
+        Map<Long, List<String>> filters = new HashMap<>();
+        for (Object[] row : categoryRepository.findStorefrontFacets()) {
+            long id = ((Number) row[0]).longValue();
+            counts.put(id, ((Number) row[1]).longValue());
+            filters.put(id, IntStream.range(0, FILTER_KEYS.size())
+                    .filter(i -> ((Number) row[i + 2]).intValue() > 0)
+                    .mapToObj(FILTER_KEYS::get).toList());
         }
         return categoryRepository.findByIsActiveTrueOrderByIdAsc().stream()
                 .map(c -> new CategoryResponse(
@@ -78,7 +87,8 @@ public class CatalogService {
                         c.getSlug(),
                         c.getParentId(),
                         c.isActive(),
-                        counts.getOrDefault(c.getId(), 0L)
+                        counts.getOrDefault(c.getId(), 0L),
+                        filters.getOrDefault(c.getId(), List.of())
                 ))
                 .toList();
     }
@@ -106,18 +116,20 @@ public class CatalogService {
             int page,
             int size
     ) {
-        PageResponse<Long> idPage = productSearchRepository.searchProductIds(
+        var result = productSearchRepository.searchProductIds(
                 keyword, categoryId, brandIds, minPrice, maxPrice,
                 inverter, powerHp, powerWattsRange, capacityRange, capacityLiters, screenInch, gasType,
                 sort, page, size
         );
 
-        List<ProductResponse> items = hydrateProducts(idPage.items());
+        var idPage = result.page();
+        var items = hydrateProducts(idPage.items(), result.variantIds());
         return new PageResponse<>(items, idPage.page(), idPage.size(), idPage.totalElements(), idPage.totalPages());
     }
 
     public ProductDetailResponse getProductDetail(String slug) {
         Product product = productRepository.findBySlugAndIsActiveTrue(slug)
+                .filter(p -> p.getBrand().isActive() && p.getCategory().isActive())
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy sản phẩm"));
 
         Long productId = product.getId();
@@ -125,7 +137,7 @@ public class CatalogService {
         Map<Long, double[]> ratingStats = loadRatingStats(List.of(productId));
         Map<Long, Long> soldCounts = loadSoldCounts(List.of(productId));
 
-        double[] stats = ratingStats.getOrDefault(productId, new double[]{5.0, 0.0});
+        double[] stats = ratingStats.getOrDefault(productId, new double[2]);
         ProductResponse productDto = productMapper.toProductResponse(
                 product,
                 variants,
@@ -149,6 +161,10 @@ public class CatalogService {
     }
 
     public List<ProductResponse> hydrateProducts(List<Long> orderedIds) {
+        return hydrateProducts(orderedIds, Set.of());
+    }
+
+    private List<ProductResponse> hydrateProducts(List<Long> orderedIds, Set<Long> variantIds) {
         if (orderedIds == null || orderedIds.isEmpty()) {
             return Collections.emptyList();
         }
@@ -157,6 +173,7 @@ public class CatalogService {
 
         Map<Long, List<ProductVariant>> variantsByProduct = variantRepository
                 .findByProductIdInOrderByIdAsc(orderedIds).stream()
+                .filter(v -> variantIds.isEmpty() || variantIds.contains(v.getId()))
                 .collect(Collectors.groupingBy(v -> v.getProduct().getId()));
 
         Map<Long, double[]> ratingStats = loadRatingStats(orderedIds);
@@ -166,7 +183,7 @@ public class CatalogService {
                 .map(productMap::get)
                 .filter(Objects::nonNull)
                 .map(p -> {
-                    double[] stats = ratingStats.getOrDefault(p.getId(), new double[]{5.0, 0.0});
+                    double[] stats = ratingStats.getOrDefault(p.getId(), new double[2]);
                     return productMapper.toProductResponse(
                             p,
                             variantsByProduct.getOrDefault(p.getId(), Collections.emptyList()),

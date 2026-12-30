@@ -32,7 +32,7 @@ public class GeminiApiClient {
     private final int maxRetries;
 
     public GeminiApiClient(
-            RestClient geminiRestClient,
+            @org.springframework.beans.factory.annotation.Qualifier("geminiRestClient") RestClient geminiRestClient,
             ObjectMapper objectMapper,
             @Value("${app.ai.gemini.model}") String model,
             @Value("${app.ai.gemini.api-key:}") String apiKey,
@@ -53,16 +53,46 @@ public class GeminiApiClient {
 
         String rawText = executeWithRetry(prompt, responseSchema, temperature);
         try {
-            return objectMapper.readValue(rawText, targetType);
+            return parse(rawText, responseSchema, targetType);
         } catch (JsonProcessingException firstError) {
-            log.warn("Malformed JSON returned by Gemini API, retrying once with strict JSON reminder.", firstError);
+            log.warn("Malformed JSON returned by Gemini API, retrying once with strict JSON reminder.");
             String reinforcedPrompt = prompt + "\n\nCHÚ Ý BẮT BUỘC: Chỉ xuất duy nhất JSON hợp lệ đúng schema, không markdown.";
             String retryText = executeWithRetry(reinforcedPrompt, responseSchema, temperature);
             try {
-                return objectMapper.readValue(retryText, targetType);
+                return parse(retryText, responseSchema, targetType);
             } catch (JsonProcessingException secondError) {
-                log.warn("Gemini response still invalid JSON after emergency retry.", secondError);
+                log.warn("Gemini response still invalid JSON after emergency retry.");
                 throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, "AI phản hồi sai định dạng dữ liệu, vui lòng thử lại hoặc nhập thủ công.");
+            }
+        }
+    }
+
+    private <T> T parse(String text, JsonNode schema, Class<T> type) throws JsonProcessingException {
+        JsonNode node = objectMapper.readTree(text);
+        validate(node, schema);
+        return objectMapper.treeToValue(node, type);
+    }
+
+    private void validate(JsonNode value, JsonNode schema) throws JsonProcessingException {
+        boolean valid = switch (schema.path("type").asText()) {
+            case "OBJECT" -> value.isObject();
+            case "INTEGER" -> value.isIntegralNumber() && value.canConvertToInt();
+            case "STRING" -> value.isTextual() && !value.asText().isBlank();
+            case "ARRAY" -> value.isArray();
+            default -> false;
+        };
+        if (schema.has("enum")) {
+            valid &= java.util.stream.StreamSupport.stream(schema.get("enum").spliterator(), false).anyMatch(value::equals);
+        }
+        for (JsonNode key : schema.path("required")) valid &= value.hasNonNull(key.asText());
+        if (!valid) throw new com.fasterxml.jackson.core.JsonParseException(null, "Invalid AI response");
+        if (value.isArray()) {
+            for (JsonNode item : value) validate(item, schema.path("items"));
+        } else if (value.isObject()) {
+            var fields = value.fields();
+            while (fields.hasNext()) {
+                var field = fields.next();
+                validate(field.getValue(), schema.path("properties").path(field.getKey()));
             }
         }
     }
@@ -86,7 +116,8 @@ public class GeminiApiClient {
             attempt++;
             try {
                 JsonNode response = geminiRestClient.post()
-                        .uri("/models/{model}:generateContent?key={key}", model, apiKey)
+                        .uri("/models/{model}:generateContent", model)
+                        .header("x-goog-api-key", apiKey)
                         .contentType(MediaType.APPLICATION_JSON)
                         .body(body)
                         .retrieve()
@@ -110,7 +141,7 @@ public class GeminiApiClient {
                 log.warn("Gemini API client error: {}", ex.getStatusCode());
                 throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, "Không thể kết nối dịch vụ AI.", ex);
             } catch (HttpServerErrorException | ResourceAccessException ex) {
-                log.warn("Gemini API transient failure on attempt {}/{}: {}", attempt, maxRetries + 1, ex.getMessage());
+                log.warn("Gemini API transient failure on attempt {}/{}: {}", attempt, maxRetries + 1, ex.getClass().getSimpleName());
                 if (attempt > maxRetries) {
                     throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, "Dịch vụ AI tạm thời gián đoạn, bạn có thể nhập nội dung thủ công.", ex);
                 }

@@ -17,7 +17,7 @@ public interface UserAddressRepository extends JpaRepository<UserAddress, Long> 
 
     Optional<UserAddress> findByIdAndUserId(Long id, Long userId);
 
-    @Modifying
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE UserAddress a SET a.isDefault = false WHERE a.user.id = :userId")
     void clearDefaultByUserId(@Param("userId") Long userId);
 }

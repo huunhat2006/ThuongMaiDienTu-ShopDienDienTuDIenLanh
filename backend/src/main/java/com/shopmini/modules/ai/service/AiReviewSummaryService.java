@@ -19,7 +19,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
@@ -67,11 +66,10 @@ public class AiReviewSummaryService {
         try {
             doRefreshSummary(productId, forceRefresh);
         } catch (Exception ex) {
-            log.warn("AI review summarization skipped/failed for product {} (fail-safe): {}", productId, ex.getMessage());
+            log.warn("AI review summarization skipped/failed for product {} (fail-safe): {}", productId, ex.getClass().getSimpleName());
         }
     }
 
-    @Transactional
     public AiReviewSummaryResponse refreshSummaryAndReturn(Long productId, boolean forceRefresh) {
         Product product = productRepository.findById(productId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy sản phẩm"));
@@ -88,20 +86,17 @@ public class AiReviewSummaryService {
     }
 
     private ProductReviewSummary doRefreshSummary(Long productId, boolean forceRefresh) {
-        List<String> validComments = reviewRepository
-                .findByProductIdAndIsVisibleTrueOrderByCreatedAtDesc(productId, PageRequest.of(0, MAX_CONTEXT_REVIEWS))
-                .stream()
-                .map(Review::getComment)
-                .filter(comment -> comment != null && comment.trim().length() >= 5)
-                .toList();
+        int count = reviewRepository.countValid(productId);
+        if (count < MIN_VALID_REVIEWS) return null;
+        ProductReviewSummary existing = summaryRepository.findByProductId(productId).orElse(null);
+        if (!forceRefresh && existing != null && existing.getAnalyzedReviewCount() > count - TRIGGER_STEP) {
+            return existing;
+        }
+
+        List<String> validComments = loadComments(productId);
 
         if (validComments.size() < MIN_VALID_REVIEWS) {
             return null;
-        }
-
-        ProductReviewSummary existing = summaryRepository.findByProductId(productId).orElse(null);
-        if (!forceRefresh && existing != null && existing.getAnalyzedReviewCount() > validComments.size() - TRIGGER_STEP) {
-            return existing;
         }
 
         Product product = productRepository.findById(productId).orElse(null);
@@ -110,6 +105,9 @@ public class AiReviewSummaryService {
         }
 
         ReviewSentimentAiResponse aiResult = aiIntegrationService.summarizeProductReviews(product.getName(), validComments);
+        if (reviewRepository.countValid(productId) != count || !validComments.equals(loadComments(productId))) {
+            throw new BusinessException(ErrorCode.CONFLICT, "Đánh giá vừa thay đổi. Vui lòng làm mới lại.");
+        }
         int[] normalizedPercents = normalizeBreakdown(
                 aiResult.sentimentBreakdown().positivePercent(),
                 aiResult.sentimentBreakdown().neutralPercent(),
@@ -118,7 +116,7 @@ public class AiReviewSummaryService {
 
         ProductReviewSummary target = existing != null ? existing : new ProductReviewSummary();
         target.setProductId(productId);
-        target.setAnalyzedReviewCount(validComments.size());
+        target.setAnalyzedReviewCount(count);
         target.setPositivePercent(normalizedPercents[0]);
         target.setNeutralPercent(normalizedPercents[1]);
         target.setNegativePercent(normalizedPercents[2]);
@@ -135,6 +133,12 @@ public class AiReviewSummaryService {
         return summaryRepository.save(target);
     }
 
+    private List<String> loadComments(Long productId) {
+        return reviewRepository
+                .findByProductIdAndIsVisibleTrueOrderByCreatedAtDesc(productId, PageRequest.of(0, MAX_CONTEXT_REVIEWS))
+                .stream().map(Review::getComment).toList();
+    }
+
     private int[] normalizeBreakdown(int pos, int neu, int neg) {
         int p = Math.max(0, Math.min(100, pos));
         int n = Math.max(0, Math.min(100, neu));
@@ -144,7 +148,7 @@ public class AiReviewSummaryService {
             return new int[]{p, n, g};
         }
         if (sum == 0) {
-            return new int[]{100, 0, 0};
+            throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, "Tỷ lệ cảm xúc không hợp lệ");
         }
         int scaledP = Math.round((p * 100.0f) / sum);
         int scaledN = Math.round((n * 100.0f) / sum);

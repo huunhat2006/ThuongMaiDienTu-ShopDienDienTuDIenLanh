@@ -1,6 +1,6 @@
 # Đặc tả API Contract (RESTful Endpoints)
 
-Base URL: `/api/v1`
+Đường dẫn gốc `/api/v1`. Xem [hợp đồng và BR-01 đến BR-12](ai-driven/SPEC.md).
 
 ## 1. Auth & Profile (`/auth`, `/users`)
 - `POST /auth/register` — Đăng ký tài khoản (`ROLE_CUSTOMER`, BCrypt 10).
@@ -10,9 +10,9 @@ Base URL: `/api/v1`
 - `GET/POST/PUT/DELETE /users/me/addresses` — Quản lý sổ địa chỉ (tối đa 5 địa chỉ, 1 mặc định).
 
 ## 2. Catalog & Dynamic Spec Filter (`/categories`, `/brands`, `/products`)
-- `GET /categories`, `GET /brands` — Danh sách danh mục & thương hiệu đang hoạt động.
-- `GET /products` — Tìm kiếm & lọc đa tiêu chí (`keyword`, `categoryId`, `brandIds`, `minPrice`, `maxPrice`, `inverter`, `powerHp`, `capacityLiters`, `screenInch`, `gasType`, `sort`, `page`, `size`).
-- `GET /products/{slug}` — Chi tiết sản phẩm gốc, danh sách biến thể SKU (`stock_quantity`), và `aiReviewSummary`.
+- `GET /categories`, `GET /brands` — Danh sách danh mục & thương hiệu đang hoạt động. Mỗi danh mục có `filterKeys`.
+- `GET /products` — Tìm kiếm & lọc đa tiêu chí (`keyword`, `categoryId`, `brandIds`, `minPrice`, `maxPrice`, `inverter`, `powerHp`, `powerWattsRange`, `capacityRange`, `capacityLiters`, `screenInch`, `gasType`, `sort`, `page`, `size`).
+- `GET /products/{slug}` — Chi tiết sản phẩm gốc, danh sách biến thể SKU (`stockQuantity`), và `aiReviewSummary`.
 
 ## 3. Cart, Voucher & Orders (`/cart`, `/vouchers`, `/orders`)
 - `GET /cart`, `POST /cart/items`, `PUT /cart/items/{itemId}`, `DELETE /cart/items/{itemId}` — Đồng bộ giỏ hàng DB & kiểm tra tồn kho khả dụng.
@@ -26,9 +26,11 @@ Base URL: `/api/v1`
 
 ## 5. Reviews (`/reviews`)
 - `GET /products/{productId}/reviews` — Danh sách bình luận hiển thị (`is_visible = true`).
-- `POST /reviews` — Gửi đánh giá 1-5 sao cho SKU thuộc đơn `COMPLETED` (trả về `< 200ms`, kích hoạt AI 2 bất đồng bộ).
+- `POST /reviews` — Gửi đánh giá 1-5 sao cho SKU thuộc đơn `COMPLETED` (kích hoạt tổng hợp AI bất đồng bộ sau commit).
 
 ## 6. Admin (`/admin/**` — yêu cầu `ROLE_ADMIN`)
+
+- `GET /admin/dashboard/stats?range=7d|30d|12m` — KPI, danh sách vận hành, `trend`, `categories`, `statuses` và `sentiments`. Giữ `GET /admin/dashboard` cho tổng quan toàn thời gian.
 - `POST/PUT/DELETE /admin/categories/**`, `/admin/brands/**`
 - `POST/PUT/DELETE /admin/products/**`, `/admin/variants/**`
 - `POST/PUT/DELETE /admin/vouchers/**`

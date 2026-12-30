@@ -24,6 +24,9 @@ public record ProductResponse(
         long flashTotal,
         Map<String, Object> specs,
         List<String> images,
+        List<String> highlights,
+        List<String> suggestedTags,
+        String targetAudience,
         List<ProductVariantResponse> variants
 ) {
 }

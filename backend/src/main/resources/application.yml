@@ -9,7 +9,7 @@ spring:
   datasource:
     url: ${DB_URL:jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:shop_dien_tu_dien_lanh}?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true&useSSL=false}
     username: ${DB_USERNAME:${DB_USER:shopmini_user}}
-    password: ${DB_PASSWORD:change_me_strong_password}
+    password: ${DB_PASSWORD:}
     driver-class-name: com.mysql.cj.jdbc.Driver
   jpa:
     hibernate:
@@ -19,22 +19,22 @@ spring:
       hibernate:
         format_sql: false
   flyway:
-    enabled: true
-    locations: ${FLYWAY_LOCATIONS:filesystem:../database/migrations}
-    baseline-on-migrate: true
+    enabled: ${FLYWAY_ENABLED:true}
+    locations: ${FLYWAY_LOCATIONS:classpath:db/migration}
+    baseline-on-migrate: false
 
 app:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}
   jwt:
-    secret: ${JWT_SECRET:replace-with-at-least-32-chars-256-bit-random-secret-key}
+    secret: ${JWT_SECRET}
     access-expiration-ms: 3600000
     refresh-expiration-ms: 604800000
   ai:
     provider: ${AI_PROVIDER:gemini}
     gemini:
       base-url: https://generativelanguage.googleapis.com/v1beta
-      model: ${GEMINI_MODEL:gemini-1.5-flash}
+      model: ${GEMINI_MODEL:gemini-3.1-flash-lite}
       api-key: ${GEMINI_API_KEY:}
       timeout-ms: ${GEMINI_TIMEOUT_MS:10000}
       max-retries: 2
@@ -49,6 +49,7 @@ app:
       return-url: ${FRONTEND_URL:http://localhost:5173}/payment/vnpay-return
       ipn-url: ${BACKEND_PUBLIC_URL:http://localhost:8080}/api/v1/payments/vnpay/ipn
     momo:
+      algorithm: ${MOMO_ALGORITHM:HmacSHA256}
       partner-code: ${MOMO_PARTNER_CODE:}
       access-key: ${MOMO_ACCESS_KEY:}
       secret-key: ${MOMO_SECRET_KEY:}

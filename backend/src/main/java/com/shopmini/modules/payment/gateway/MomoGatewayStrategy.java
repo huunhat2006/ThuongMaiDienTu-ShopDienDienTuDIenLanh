@@ -1,20 +1,26 @@
 package com.shopmini.modules.payment.gateway;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.shopmini.common.constant.ErrorCode;
+import com.shopmini.common.exception.BusinessException;
 import com.shopmini.common.util.HmacUtils;
 import com.shopmini.modules.order.enums.PaymentMethod;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 import java.math.BigDecimal;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.UUID;
 
 @Component
 public class MomoGatewayStrategy implements PaymentGatewayStrategy {
 
+    private final RestClient client;
+    private final String algorithm;
     private final String partnerCode;
     private final String accessKey;
     private final String secretKey;
@@ -23,6 +29,8 @@ public class MomoGatewayStrategy implements PaymentGatewayStrategy {
     private final String ipnUrl;
 
     public MomoGatewayStrategy(
+            @Qualifier("momoRestClient") RestClient client,
+            @Value("${app.payment.momo.algorithm}") String algorithm,
             @Value("${app.payment.momo.partner-code:}") String partnerCode,
             @Value("${app.payment.momo.access-key:}") String accessKey,
             @Value("${app.payment.momo.secret-key:}") String secretKey,
@@ -30,6 +38,8 @@ public class MomoGatewayStrategy implements PaymentGatewayStrategy {
             @Value("${app.payment.momo.return-url:http://localhost:5173/payment/momo-return}") String returnUrl,
             @Value("${app.payment.momo.ipn-url:http://localhost:8080/api/v1/payments/momo/ipn}") String ipnUrl
     ) {
+        this.client = client;
+        this.algorithm = algorithm;
         this.partnerCode = partnerCode;
         this.accessKey = accessKey;
         this.secretKey = secretKey;
@@ -50,7 +60,7 @@ public class MomoGatewayStrategy implements PaymentGatewayStrategy {
         }
 
         String requestId = UUID.randomUUID().toString();
-        String amountStr = String.valueOf(amount.longValue());
+        String amountStr = String.valueOf(amount.longValueExact());
         String orderInfo = "Thanh toan don hang " + orderCode;
         String extraData = "";
         String requestType = "captureWallet";
@@ -66,22 +76,32 @@ public class MomoGatewayStrategy implements PaymentGatewayStrategy {
                 + "&requestId=" + requestId
                 + "&requestType=" + requestType;
 
-        String signature = HmacUtils.hmacSha512Hex(secretKey, rawSignature);
-        return endpoint
-                + "?partnerCode=" + encode(partnerCode)
-                + "&orderId=" + encode(orderCode)
-                + "&requestId=" + encode(requestId)
-                + "&amount=" + encode(amountStr)
-                + "&orderInfo=" + encode(orderInfo)
-                + "&redirectUrl=" + encode(returnUrl)
-                + "&ipnUrl=" + encode(ipnUrl)
-                + "&requestType=" + encode(requestType)
-                + "&signature=" + encode(signature);
+        String signature = HmacUtils.sign(algorithm, secretKey, rawSignature);
+        var body = Map.ofEntries(
+                Map.entry("partnerCode", partnerCode), Map.entry("requestId", requestId),
+                Map.entry("amount", amount.longValueExact()), Map.entry("orderId", orderCode),
+                Map.entry("orderInfo", orderInfo), Map.entry("redirectUrl", returnUrl),
+                Map.entry("ipnUrl", ipnUrl), Map.entry("requestType", requestType),
+                Map.entry("extraData", extraData), Map.entry("lang", "vi"), Map.entry("signature", signature));
+        try {
+            JsonNode result = client.post().uri(endpoint).body(body).retrieve().body(JsonNode.class);
+            if (result != null && result.path("resultCode").asInt(-1) == 0
+                    && orderCode.equals(result.path("orderId").asText())
+                    && requestId.equals(result.path("requestId").asText())) {
+                return result.path("payUrl").asText(null);
+            }
+            throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, "MoMo chưa cấp đường dẫn thanh toán.");
+        } catch (RestClientException ex) {
+            throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, "Không thể tạo giao dịch MoMo. Vui lòng thử lại.", ex);
+        }
     }
 
     @Override
     public boolean verifyIpnSignature(Map<String, String> payload) {
         if (!StringUtils.hasText(secretKey) || payload == null) {
+            return false;
+        }
+        if (!partnerCode.equals(payload.get("partnerCode")) || !accessKey.equals(payload.getOrDefault("accessKey", accessKey))) {
             return false;
         }
         String receivedSignature = payload.get("signature");
@@ -103,11 +123,7 @@ public class MomoGatewayStrategy implements PaymentGatewayStrategy {
                 + "&resultCode=" + valueOrEmpty(payload.get("resultCode"))
                 + "&transId=" + valueOrEmpty(payload.get("transId"));
 
-        return HmacUtils.verifyHmacSha512(secretKey, rawSignature, receivedSignature);
-    }
-
-    private String encode(String value) {
-        return URLEncoder.encode(value, StandardCharsets.UTF_8);
+        return HmacUtils.verify(algorithm, secretKey, rawSignature, receivedSignature);
     }
 
     private String valueOrEmpty(String value) {

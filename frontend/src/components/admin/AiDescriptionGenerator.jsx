@@ -19,11 +19,10 @@ const TONE_OPTIONS = [
   { value: 'KICH_THICH_MUA', label: 'Kích thích mua sắm / Sale' },
 ];
 
-export default function AiDescriptionGenerator({ productName, categoryName, onApplyDraft }) {
+export default function AiDescriptionGenerator({ productName, categoryName, specsJson, onApplyDraft }) {
   const { showToast } = useToast();
   const [keywords, setKeywords] = useState('');
   const [toneOfVoice, setToneOfVoice] = useState('CHUYEN_NGHIEP');
-  const [simulateFailure, setSimulateFailure] = useState(false);
 
   const [generating, setGenerating] = useState(false);
   const [regeneratingField, setRegeneratingField] = useState(null);
@@ -45,9 +44,9 @@ export default function AiDescriptionGenerator({ productName, categoryName, onAp
       const result = await adminApi.generateAiDescription({
         productName: productName.trim(),
         categoryName: categoryName || 'Điện máy',
+        specsJson,
         keywords: keywords.trim() || productName.trim(),
         toneOfVoice,
-        simulateFailure,
       });
       setDraft({
         ...result,
@@ -79,7 +78,6 @@ export default function AiDescriptionGenerator({ productName, categoryName, onAp
         targetField,
         currentValue,
         extraInstruction: extraPrompts[targetField] || '',
-        simulateFailure,
       });
 
       setDraft((prev) => {
@@ -165,15 +163,6 @@ export default function AiDescriptionGenerator({ productName, categoryName, onAp
           </div>
         </div>
 
-        <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={simulateFailure}
-            onChange={(e) => setSimulateFailure(e.target.checked)}
-            className="rounded border-slate-300 text-amber-600 focus:ring-amber-500"
-          />
-          <span>Mô phỏng lỗi AI (Fallback TC-08)</span>
-        </label>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
@@ -210,7 +199,7 @@ export default function AiDescriptionGenerator({ productName, categoryName, onAp
         <div className="md:col-span-3 flex items-end">
           <button
             type="button"
-            disabled={generating}
+            disabled={generating || Boolean(regeneratingField)}
             onClick={handleGenerate}
             className="w-full inline-flex items-center justify-center gap-1.5 bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold py-2 px-4 rounded-lg text-sm shadow-sm transition disabled:opacity-60"
           >

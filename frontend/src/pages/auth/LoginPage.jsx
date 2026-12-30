@@ -4,7 +4,6 @@ import { useDispatch } from 'react-redux';
 import { Eye, EyeOff, Zap, ShieldCheck, Info } from 'lucide-react';
 import { storefrontApi } from '../../api/storefrontApi.js';
 import { setCredentials } from '../../store/authSlice.js';
-import { fetchCart } from '../../store/cartSlice.js';
 import { hasAdminRole } from '../../utils/jwt.js';
 import { useToast } from '../../components/common/ToastProvider.jsx';
 
@@ -40,7 +39,6 @@ export default function LoginPage() {
       }
 
       dispatch(setCredentials(data));
-      dispatch(fetchCart());
       showToast('Đăng nhập thành công!');
       navigate(target, { replace: true });
     } catch (err) {
@@ -149,7 +147,6 @@ export default function LoginPage() {
               </button>
             </form>
 
-            {/* Quick Demo Account Helper */}
             <div className="mt-4 pt-4 border-t border-slate-100 flex items-center justify-between text-xs">
               <span className="text-slate-500">Chưa có tài khoản?</span>
               <Link
@@ -161,28 +158,6 @@ export default function LoginPage() {
               </Link>
             </div>
 
-            <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setEmail('khach1@shopmini.vn');
-                  setPassword('secret');
-                }}
-                className="py-2 px-2 rounded-lg border border-dashed border-teal-300 bg-[#F0FDFA] text-[#0D9488] text-xs font-semibold hover:bg-teal-100 transition"
-              >
-                Demo Khách hàng (→ Trang bán hàng)
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setEmail('admin@shopmini.vn');
-                  setPassword('secret');
-                }}
-                className="py-2 px-2 rounded-lg border border-dashed border-orange-300 bg-orange-50 text-[#EE4D2D] text-xs font-semibold hover:bg-orange-100 transition"
-              >
-                Demo Admin (→ Trang Quản trị)
-              </button>
-            </div>
           </div>
         </div>
       </div>

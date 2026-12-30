@@ -73,16 +73,20 @@ export default function AccountPage() {
   useEffect(() => {
     storefrontApi.getProfile().then((p) => {
       setProfileForm({ fullName: p.fullName || '', phone: p.phone || '' });
-    });
-    storefrontApi.getAddresses().then(setAddresses);
-    storefrontApi.getOrders().then(setOrders);
+    }).catch(err => showToast(err.message, 'error'));
+    storefrontApi.getAddresses().then(setAddresses).catch(err => showToast(err.message, 'error'));
+    storefrontApi.getOrders().then(setOrders).catch(err => showToast(err.message, 'error'));
   }, []);
 
   const handleSaveProfile = async (e) => {
-    e.preventDefault();
-    const updated = await storefrontApi.updateProfile(profileForm);
-    dispatch(updateUserProfile(updated));
-    showToast('Cập nhật hồ sơ cá nhân thành công!');
+    try {
+      e.preventDefault();
+      const updated = await storefrontApi.updateProfile(profileForm);
+      dispatch(updateUserProfile(updated));
+      showToast('Cập nhật hồ sơ cá nhân thành công!');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
   };
 
   const handleSaveAddress = async (e) => {
@@ -98,23 +102,35 @@ export default function AccountPage() {
   };
 
   const handleDeleteAddress = async (id) => {
-    const updated = await storefrontApi.deleteAddress(id);
-    setAddresses(updated);
-    showToast('Đã xóa địa chỉ.', 'info');
+    try {
+      const updated = await storefrontApi.deleteAddress(id);
+      setAddresses(updated);
+      showToast('Đã xóa địa chỉ.', 'info');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
   };
 
   const handleSetDefaultAddr = async (id) => {
-    const updated = await storefrontApi.setDefaultAddress(id);
-    setAddresses(updated);
-    showToast('Đã đặt làm địa chỉ mặc định.');
+    try {
+      const updated = await storefrontApi.setDefaultAddress(id);
+      setAddresses(updated);
+      showToast('Đã đặt làm địa chỉ mặc định.');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
   };
 
   const handleCancelOrder = async (orderCode) => {
-    if (!window.confirm(`Xác nhận hủy đơn hàng ${orderCode}?`)) return;
-    await storefrontApi.cancelOrder(orderCode);
-    const refreshed = await storefrontApi.getOrders();
-    setOrders(refreshed);
-    showToast(`Đã hủy đơn hàng ${orderCode}.`, 'info');
+    try {
+      if (!window.confirm(`Xác nhận hủy đơn hàng ${orderCode}?`)) return;
+      await storefrontApi.cancelOrder(orderCode);
+      const refreshed = await storefrontApi.getOrders();
+      setOrders(refreshed);
+      showToast(`Đã hủy đơn hàng ${orderCode}.`, 'info');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
   };
 
   const handleSubmitReview = async (payload) => {
@@ -213,7 +229,7 @@ export default function AccountPage() {
                     Số điện thoại
                   </label>
                   <input
-                    type="tel"
+                    type="tel" pattern="[+]?[0-9 ]{9,16}" title="Nhập số điện thoại hợp lệ"
                     value={profileForm.phone}
                     onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })}
                     className="w-full px-3.5 py-2 rounded-lg border border-slate-300 text-sm focus:border-[#0D9488] focus:outline-none"
@@ -406,7 +422,7 @@ export default function AccountPage() {
                                       onClick={() =>
                                         setReviewTarget({ orderCode: order.orderCode, item })
                                       }
-                                      className="inline-flex items-center gap-1 bg-[#EE4D2D] hover:bg-[#D73211] text-white px-3 py-1.5 rounded text-xs font-bold"
+                                      className="inline-flex items-center gap-1 bg-[#0D9488] hover:bg-[#0F766E] text-white px-3 py-1.5 rounded text-xs font-bold"
                                     >
                                       <Star className="w-3.5 h-3.5 fill-white" /> Đánh giá
                                     </button>
@@ -476,7 +492,7 @@ export default function AccountPage() {
           <div>
             <label className="block text-xs font-semibold mb-1">Số điện thoại</label>
             <input
-              type="tel"
+              type="tel" pattern="[+]?[0-9 ]{9,16}" title="Nhập số điện thoại hợp lệ"
               required
               value={editingAddr.phone}
               onChange={(e) => setEditingAddr({ ...editingAddr, phone: e.target.value })}

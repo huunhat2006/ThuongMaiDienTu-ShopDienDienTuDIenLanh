@@ -101,7 +101,7 @@ export default function RegisterPage() {
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">Số điện thoại</label>
             <input
-              type="tel"
+              type="tel" pattern="[+]?[0-9 ]{9,16}" title="Nhập số điện thoại hợp lệ"
               required
               value={form.phone}
               onChange={(e) => setForm({ ...form, phone: e.target.value })}

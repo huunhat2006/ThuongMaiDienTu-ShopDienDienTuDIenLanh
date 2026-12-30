@@ -1,11 +1,12 @@
+import { isTokenExpired } from '../utils/jwt.js';
 import { useSelector } from 'react-redux';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 
 export default function ProtectedRoute() {
-  const { isAuthenticated } = useSelector((state) => state.auth);
+  const { isAuthenticated, accessToken } = useSelector((state) => state.auth);
   const location = useLocation();
 
-  if (!isAuthenticated) {
+  if (!isAuthenticated || isTokenExpired(accessToken)) {
     return (
       <Navigate
         to="/login"

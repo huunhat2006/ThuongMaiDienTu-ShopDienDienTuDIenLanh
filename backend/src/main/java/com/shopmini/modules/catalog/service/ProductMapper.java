@@ -51,8 +51,10 @@ public class ProductMapper {
                         .intValue() <= 90
         );
 
-        long flashTotal = 25L;
-        long flashSold = Math.min(22L, Math.max(8L, soldCount % 23L));
+        long flashSold = soldCount;
+        long flashTotal = soldCount + variants.stream().mapToLong(ProductVariant::getStockQuantity).sum();
+        var content = parseMap(product.getContentJson());
+        List<String> images = strings(content.get("images"));
 
         return new ProductResponse(
                 product.getId(),
@@ -66,21 +68,28 @@ public class ProductMapper {
                 product.getShortDescription(),
                 product.getDetailedDescription(),
                 product.getWarrantyMonths(),
-                product.isActive() ? "ACTIVE" : "HIDDEN",
-                reviewCount > 0 ? Math.round(avgRating * 10.0) / 10.0 : 5.0,
+                product.isActive() ? "ACTIVE" : Boolean.TRUE.equals(content.get("draft")) ? "DRAFT" : "HIDDEN",
+                reviewCount > 0 ? Math.round(avgRating * 10.0) / 10.0 : 0.0,
                 reviewCount,
                 soldCount,
                 hasFlashDiscount,
                 flashSold,
                 flashTotal,
                 parseMap(product.getSpecsJson()),
-                ProductImageHelper.buildGallery(
+                images.isEmpty() ? ProductImageHelper.buildGallery(
                         product.getCategory().getId(),
                         product.getBrand().getName(),
                         product.getName()
-                ),
+                ) : images,
+                strings(content.get("highlights")),
+                strings(content.get("suggestedTags")),
+                String.valueOf(content.getOrDefault("targetAudience", "")),
                 variantResponses
         );
+    }
+
+    private List<String> strings(Object value) {
+        return value instanceof List<?> list ? list.stream().filter(String.class::isInstance).map(String.class::cast).toList() : List.of();
     }
 
     public ProductVariantResponse toVariantResponse(ProductVariant variant) {

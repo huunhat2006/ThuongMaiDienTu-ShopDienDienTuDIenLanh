@@ -85,7 +85,7 @@ class PaymentServiceTest {
         order.setPaymentStatus(PaymentStatus.PAID);
         order.setOrderStatus(OrderStatus.CONFIRMED);
 
-        when(orderRepository.findByOrderCode("ORD-2026-1002")).thenReturn(Optional.of(order));
+        when(orderRepository.findLockedByOrderCode("ORD-2026-1002")).thenReturn(Optional.of(order));
 
         TreeMap<String, String> signed = new TreeMap<>();
         signed.put("vnp_Amount", "1000000000");

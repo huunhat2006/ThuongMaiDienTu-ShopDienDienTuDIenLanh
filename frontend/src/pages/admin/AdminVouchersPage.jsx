@@ -5,6 +5,10 @@ import { formatVnd } from '../../utils/formatCurrency.js';
 import { useToast } from '../../components/common/ToastProvider.jsx';
 import Modal from '../../components/common/Modal.jsx';
 
+function localDate(value) {
+  return new Date(new Date(value).getTime() + 7 * 3600000).toISOString().slice(0, 16);
+}
+
 export default function AdminVouchersPage() {
   const { showToast } = useToast();
   const [vouchers, setVouchers] = useState([]);
@@ -27,7 +31,7 @@ export default function AdminVouchersPage() {
   };
 
   useEffect(() => {
-    loadVouchers();
+    loadVouchers().catch(err => showToast(err.message, 'error'));
   }, []);
 
   const openModal = (voucher = null) => {
@@ -41,8 +45,8 @@ export default function AdminVouchersPage() {
             maxDiscountAmount: voucher.maxDiscountAmount || 0,
             minOrderValue: voucher.minOrderValue || 0,
             usageLimit: voucher.usageLimit,
-            startDate: voucher.startDate?.slice(0, 16) || '2026-01-01T00:00',
-            endDate: voucher.endDate?.slice(0, 16) || '2027-12-31T23:59',
+            startDate: localDate(voucher.startDate) || '2026-01-01T00:00',
+            endDate: localDate(voucher.endDate) || '2027-12-31T23:59',
           }
         : {
             code: '',
@@ -58,8 +62,22 @@ export default function AdminVouchersPage() {
     setModalOpen(true);
   };
 
+  const handleDelete = async (voucher) => {
+    if (!window.confirm('Xóa voucher ' + voucher.code + '?')) return;
+    try {
+      await adminApi.deleteVoucher(voucher.id);
+      await loadVouchers();
+    } catch (error) {
+      showToast(error.message, 'error');
+    }
+  };
+
   const handleSave = async (e) => {
     e.preventDefault();
+    if (!form.code.trim() || form.startDate >= form.endDate || (form.discountType === 'PERCENT' && form.discountValue > 100)) {
+      showToast('Kiểm tra mã, thời hạn và mức giảm tối đa 100%.', 'error');
+      return;
+    }
     if (form.discountType === 'PERCENT' && (!form.maxDiscountAmount || form.maxDiscountAmount <= 0)) {
       showToast('Voucher giảm theo % bắt buộc nhập mức giảm tối đa.', 'error');
       return;
@@ -176,6 +194,8 @@ export default function AdminVouchersPage() {
                       >
                         <Pencil className="w-4 h-4" />
                       </button>
+                      <button type="button" disabled={v.usedCount > 0} onClick={() => handleDelete(v)}
+                        className="ml-2 text-xs text-red-600 disabled:opacity-40">Xóa</button>
                     </td>
                   </tr>
                 );

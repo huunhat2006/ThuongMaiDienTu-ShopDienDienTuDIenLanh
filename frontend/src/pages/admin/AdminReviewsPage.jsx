@@ -21,13 +21,17 @@ export default function AdminReviewsPage() {
   };
 
   useEffect(() => {
-    loadData();
+    loadData().catch(err => showToast(err.message, 'error'));
   }, []);
 
   const handleToggleVisibility = async (rev) => {
-    await adminApi.toggleReviewVisibility(rev.id, !rev.isVisible);
-    await loadData();
-    showToast(`Đã ${rev.isVisible ? 'ẩn' : 'hiển thị lại'} đánh giá #${rev.id}`);
+    try {
+      await adminApi.toggleReviewVisibility(rev.id, !rev.isVisible);
+      await loadData();
+      showToast(`Đã ${rev.isVisible ? 'ẩn' : 'hiển thị lại'} đánh giá #${rev.id}`);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
   };
 
   const handleRefreshSummary = async (productId) => {
@@ -111,6 +115,14 @@ export default function AdminReviewsPage() {
                       </span>
                     </td>
                     <td className="px-4 py-3 text-right">
+                      <button
+                        type="button"
+                        disabled={refreshingId === rev.productId}
+                        onClick={() => handleRefreshSummary(rev.productId)}
+                        className="mr-2 text-xs font-semibold text-teal-700 disabled:opacity-50"
+                      >
+                        {refreshingId === rev.productId ? 'Đang tạo…' : 'Tóm tắt AI'}
+                      </button>
                       <button
                         type="button"
                         onClick={() => handleToggleVisibility(rev)}
@@ -197,7 +209,7 @@ export default function AdminReviewsPage() {
                     </div>
                     <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
                       <div
-                        className="h-full bg-[#EE4D2D]"
+                        className="h-full bg-[#EF4444]"
                         style={{ width: `${sum.negativePercent}%` }}
                       />
                     </div>

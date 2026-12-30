@@ -10,6 +10,14 @@ import org.springframework.web.client.RestClient;
 public class RestClientConfig {
 
     @Bean
+    public RestClient momoRestClient() {
+        var factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(4000);
+        factory.setReadTimeout(10000);
+        return RestClient.builder().requestFactory(factory).build();
+    }
+
+    @Bean
     public RestClient geminiRestClient(
             @Value("${app.ai.gemini.base-url}") String baseUrl,
             @Value("${app.ai.gemini.timeout-ms:10000}") int timeoutMs

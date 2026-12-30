@@ -41,7 +41,7 @@ export default function StickyCheckoutBar({
             type="button"
             disabled={selectedCount === 0}
             onClick={onCheckout}
-            className="bg-[#EE4D2D] hover:bg-[#D73211] disabled:bg-slate-300 text-white px-7 py-2.5 rounded-md font-bold text-sm transition shadow-sm"
+            className="bg-[#0D9488] hover:bg-[#0F766E] disabled:bg-slate-300 text-white px-7 py-2.5 rounded-md font-bold text-sm transition shadow-sm"
           >
             Mua Hàng ({selectedCount})
           </button>

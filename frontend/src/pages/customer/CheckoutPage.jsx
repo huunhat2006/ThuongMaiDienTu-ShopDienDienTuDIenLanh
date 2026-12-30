@@ -12,7 +12,6 @@ import {
 } from 'lucide-react';
 import { storefrontApi } from '../../api/storefrontApi.js';
 import { fetchCart } from '../../store/cartSlice.js';
-import { MOCK_VOUCHERS } from '../../data/mockData.js';
 import { formatVnd } from '../../utils/formatCurrency.js';
 import { useToast } from '../../components/common/ToastProvider.jsx';
 import Modal from '../../components/common/Modal.jsx';
@@ -43,7 +42,7 @@ export default function CheckoutPage() {
 
   const { items, selectedIds } = useSelector((state) => state.cart);
   const checkoutItems = items.filter(
-    (i) => i.stockQuantity > 0 && (selectedIds.length === 0 || selectedIds.includes(i.id))
+    (i) => !i.productHidden && i.stockQuantity > 0 && selectedIds.includes(i.id)
   );
 
   const [addresses, setAddresses] = useState([]);
@@ -57,15 +56,15 @@ export default function CheckoutPage() {
 
   const [paymentMethod, setPaymentMethod] = useState('COD');
   const [submitting, setSubmitting] = useState(false);
-  const [sandboxModal, setSandboxModal] = useState(null);
+
 
   useEffect(() => {
     storefrontApi.getAddresses().then((list) => {
       setAddresses(list);
       const def = list.find((a) => a.isDefault) || list[0];
       if (def) setSelectedAddressId(def.id);
-    });
-  }, []);
+    }).catch(err => showToast(err.message, 'error'));
+  }, [showToast]);
 
   if (checkoutItems.length === 0) {
     return (
@@ -111,7 +110,7 @@ export default function CheckoutPage() {
     try {
       const updatedList = await storefrontApi.saveAddress(newAddr);
       setAddresses(updatedList);
-      setSelectedAddressId(updatedList[updatedList.length - 1]?.id);
+      setSelectedAddressId(updatedList.find(next => !addresses.some(old => old.id === next.id))?.id);
       setNewAddr({ recipientName: '', phone: '', addressDetail: '', isDefault: false });
       setAddrModalOpen(false);
       showToast('Đã thêm địa chỉ nhận hàng mới.');
@@ -126,14 +125,17 @@ export default function CheckoutPage() {
       return;
     }
 
+    if (checkoutItems.some(item => item.quantity > item.stockQuantity)) {
+      showToast('Vui lòng cập nhật số lượng trong giỏ hàng.', 'error');
+      return;
+    }
     setSubmitting(true);
     try {
-      const addressSnapshot = `${activeAddress.recipientName} | ${activeAddress.phone} | ${activeAddress.addressDetail}`;
       const res = await storefrontApi.createOrder({
-        addressSnapshot,
+        addressId: activeAddress.id,
         items: checkoutItems,
         voucherCode: appliedVoucher?.code || null,
-        discountAmount,
+
         paymentMethod,
       });
 
@@ -143,31 +145,19 @@ export default function CheckoutPage() {
         navigate(
           `/payment/cod-return?orderCode=${encodeURIComponent(res.order.orderCode)}&status=success`
         );
-      } else if (res.paymentUrl && res.paymentUrl.startsWith('http')) {
+      } else if (res.paymentUrl && res.paymentUrl.startsWith('https://')) {
         window.location.href = res.paymentUrl;
       } else {
-        setSandboxModal({
-          orderCode: res.order.orderCode,
-          gateway: paymentMethod,
-          amount: totalAmount,
-        });
+        showToast('Không có đường dẫn thanh toán. Vui lòng kiểm tra đơn mua.', 'error');
+        navigate('/orders');
       }
     } catch (err) {
+      dispatch(fetchCart());
+      setAppliedVoucher(null);
       showToast(err?.message || 'Đặt hàng thất bại, vui lòng thử lại.', 'error');
     } finally {
       setSubmitting(false);
     }
-  };
-
-  const handleSandboxDecision = async (success) => {
-    if (!sandboxModal) return;
-    await storefrontApi.completeMockSandboxPayment(sandboxModal.orderCode, success);
-    const gw = sandboxModal.gateway.toLowerCase();
-    navigate(
-      `/payment/${gw}-return?orderCode=${encodeURIComponent(sandboxModal.orderCode)}&status=${
-        success ? 'success' : 'failed'
-      }`
-    );
   };
 
   return (
@@ -254,7 +244,7 @@ export default function CheckoutPage() {
             <input
               type="text"
               value={voucherInput}
-              onChange={(e) => setVoucherInput(e.target.value.toUpperCase())}
+              onChange={(e) => { setVoucherInput(e.target.value.toUpperCase()); setAppliedVoucher(null); }}
               placeholder="Nhập mã (VD: DIENLANH10)"
               className="flex-1 px-3 py-2 rounded-lg border border-slate-300 text-sm uppercase focus:border-[#0D9488] focus:outline-none"
             />
@@ -269,32 +259,6 @@ export default function CheckoutPage() {
 
           {voucherError && <p className="text-xs text-red-600">{voucherError}</p>}
 
-          <div className="space-y-2 pt-1">
-            <div className="text-xs font-medium text-slate-500">Mã ưu đãi gợi ý:</div>
-            {MOCK_VOUCHERS.map((v) => (
-              <div
-                key={v.code}
-                className="flex items-center justify-between p-2.5 rounded-lg border border-teal-200 bg-[#F0FDFA]"
-              >
-                <div>
-                  <div className="text-xs font-bold text-[#0D9488]">
-                    {v.code} — {v.title}
-                  </div>
-                  <div className="text-[11px] text-slate-600">{v.description}</div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setVoucherInput(v.code);
-                    handleApplyVoucher(v.code);
-                  }}
-                  className="text-xs font-bold text-[#EE4D2D] hover:underline shrink-0 ml-2"
-                >
-                  Chọn
-                </button>
-              </div>
-            ))}
-          </div>
         </section>
 
         {/* Payment Method & Summary */}
@@ -364,7 +328,7 @@ export default function CheckoutPage() {
               type="button"
               disabled={submitting}
               onClick={handlePlaceOrder}
-              className="bg-[#EE4D2D] hover:bg-[#D73211] text-white px-8 py-3 rounded-lg font-bold text-sm shadow transition disabled:opacity-60"
+              className="bg-[#0D9488] hover:bg-[#0F766E] text-white px-8 py-3 rounded-lg font-bold text-sm shadow transition disabled:opacity-60"
             >
               {submitting ? 'Đang tạo đơn...' : 'Đặt hàng'}
             </button>
@@ -413,7 +377,7 @@ export default function CheckoutPage() {
               <div className="text-xs font-bold text-slate-800 flex items-center gap-1">
                 <Plus className="w-3.5 h-3.5 text-[#0D9488]" /> Thêm địa chỉ mới
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid sm:grid-cols-2 gap-2">
                 <input
                   type="text"
                   required
@@ -423,7 +387,7 @@ export default function CheckoutPage() {
                   className="px-3 py-2 border border-slate-300 rounded text-xs"
                 />
                 <input
-                  type="tel"
+                  type="tel" pattern="[+]?[0-9 ]{9,16}" title="Nhập số điện thoại hợp lệ"
                   required
                   placeholder="Số điện thoại"
                   value={newAddr.phone}
@@ -450,48 +414,6 @@ export default function CheckoutPage() {
         </div>
       </Modal>
 
-      {/* Mock Sandbox Payment Modal (when Backend Gateway offline) */}
-      <Modal
-        isOpen={Boolean(sandboxModal)}
-        onClose={() => handleSandboxDecision(false)}
-        title={`Giả lập Cổng ${sandboxModal?.gateway || ''} Sandbox`}
-      >
-        {sandboxModal && (
-          <div className="space-y-4 text-sm">
-            <div className="bg-[#F0FDFA] border border-teal-200 rounded-lg p-4 space-y-1">
-              <div>
-                Mã đơn hàng: <strong>{sandboxModal.orderCode}</strong>
-              </div>
-              <div>
-                Số tiền thanh toán:{' '}
-                <strong className="text-[#EE4D2D] text-base">
-                  {formatVnd(sandboxModal.amount)}
-                </strong>
-              </div>
-              <p className="text-xs text-slate-500 pt-1">
-                Chế độ mô phỏng Sandbox khi Backend chưa chạy: chọn kết quả IPN để kiểm thử luồng đơn hàng.
-              </p>
-            </div>
-
-            <div className="flex gap-3">
-              <button
-                type="button"
-                onClick={() => handleSandboxDecision(true)}
-                className="flex-1 bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold py-2.5 rounded-lg inline-flex items-center justify-center gap-1.5"
-              >
-                <CheckCircle2 className="w-4 h-4" /> Xác nhận thanh toán thành công
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSandboxDecision(false)}
-                className="px-4 py-2.5 rounded-lg border border-red-300 text-red-600 font-semibold hover:bg-red-50"
-              >
-                Hủy giao dịch
-              </button>
-            </div>
-          </div>
-        )}
-      </Modal>
     </div>
   );
 }

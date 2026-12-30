@@ -1,15 +1,42 @@
-import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { CheckCircle2, XCircle, Package, Home } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { storefrontApi } from '../../api/storefrontApi.js';
+import { Link, useSearchParams } from 'react-router-dom';
+import { CheckCircle2, XCircle, Clock, Package, Home } from 'lucide-react';
 
 export default function PaymentResultPage() {
-  const { gatewayReturn } = useParams();
+  const [order, setOrder] = useState(null);
+  const [error, setError] = useState('');
   const [searchParams] = useSearchParams();
 
-  const orderCode = searchParams.get('orderCode') || searchParams.get('vnp_TxnRef') || 'ORD-2026';
-  const vnpCode = searchParams.get('vnp_ResponseCode');
-  const status = searchParams.get('status');
-  const isSuccess = status === 'success' || vnpCode === '00';
-  const isCod = gatewayReturn === 'cod-return';
+  const orderCode = searchParams.get('orderCode') || searchParams.get('vnp_TxnRef') || searchParams.get('orderId');
+
+  useEffect(() => {
+    if (!orderCode) return;
+    let active = true;
+    let timer;
+    setOrder(null);
+    setError('');
+    async function check(attempt) {
+      try {
+        const current = await storefrontApi.getOrder(orderCode);
+        if (!active) return;
+        setOrder(current);
+        if (current.orderStatus === 'PENDING_PAYMENT' && attempt < 5) {
+          timer = setTimeout(() => check(attempt + 1), 2500);
+        }
+      } catch (err) {
+        if (active) setError(err.message || 'Chưa xác minh được đơn hàng.');
+      }
+    }
+    check(0);
+    return () => { active = false; clearTimeout(timer); };
+  }, [orderCode]);
+
+  const isCod = order?.paymentMethod === 'COD';
+  const cancelled = ['CANCELLED', 'RETURNED'].includes(order?.orderStatus);
+  const isSuccess = order?.orderCode === orderCode && !cancelled && (isCod || order?.paymentStatus === 'PAID');
+  const notice = !orderCode ? 'Thiếu mã đơn hàng' : error || (!order ? 'Đang kiểm tra đơn hàng…' :
+    cancelled ? 'Đơn hàng đã hủy hoặc trả lại' : 'Đang chờ xác nhận thanh toán');
 
   return (
     <div className="max-w-xl mx-auto px-4 py-12">
@@ -17,6 +44,10 @@ export default function PaymentResultPage() {
         {isSuccess ? (
           <div className="w-16 h-16 rounded-full bg-[#F0FDFA] text-[#0D9488] flex items-center justify-center mx-auto">
             <CheckCircle2 className="w-10 h-10" />
+          </div>
+        ) : orderCode && !cancelled && !error ? (
+          <div className="w-16 h-16 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center mx-auto">
+            <Clock className="w-10 h-10" />
           </div>
         ) : (
           <div className="w-16 h-16 rounded-full bg-red-50 text-[#EE4D2D] flex items-center justify-center mx-auto">
@@ -29,7 +60,7 @@ export default function PaymentResultPage() {
             ? isCod
               ? 'Đặt hàng COD thành công!'
               : 'Thanh toán trực tuyến thành công!'
-            : 'Giao dịch thanh toán chưa hoàn tất'}
+            : notice}
         </h1>
 
         <p className="text-sm text-slate-600">
@@ -40,9 +71,9 @@ export default function PaymentResultPage() {
         <div className="bg-slate-50 rounded-lg p-3.5 text-xs text-slate-600">
           {isSuccess
             ? isCod
-              ? 'Đơn hàng đang ở trạng thái Chờ xác nhận. Nhân viên sẽ liên hệ hẹn lịch giao lắp.'
-              : 'Hệ thống đã xác thực chữ ký HMAC-SHA512 từ cổng thanh toán. Đơn hàng đã chuyển sang trạng thái Đã xác nhận.'
-            : 'Đơn hàng đã bị hủy hoặc hết thời gian thanh toán. Tồn kho và lượt dùng Voucher sẽ được hoàn trả.'}
+              ? 'Cửa hàng đã ghi nhận đơn hàng thanh toán khi nhận hàng.'
+              : 'Cửa hàng đã ghi nhận thanh toán cho đơn hàng này.'
+            : 'Kiểm tra trạng thái mới nhất trong lịch sử đơn mua trước khi thực hiện giao dịch khác.'}
         </div>
 
         <div className="flex flex-wrap justify-center gap-3 pt-3">

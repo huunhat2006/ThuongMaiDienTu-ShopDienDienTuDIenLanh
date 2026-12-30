@@ -6,21 +6,6 @@ function base64UrlDecode(segment) {
   return new TextDecoder().decode(bytes);
 }
 
-export function base64UrlEncode(str) {
-  const bytes = new TextEncoder().encode(str);
-  let binary = '';
-  bytes.forEach((b) => {
-    binary += String.fromCharCode(b);
-  });
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-export function createMockJwt(payload) {
-  const header = base64UrlEncode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
-  const body = base64UrlEncode(JSON.stringify(payload));
-  return `${header}.${body}.mock-signature`;
-}
-
 export function decodeJwtPayload(token) {
   if (!token || typeof token !== 'string') return null;
   const parts = token.split('.');
@@ -34,7 +19,7 @@ export function decodeJwtPayload(token) {
 
 export function isTokenExpired(token) {
   const payload = decodeJwtPayload(token);
-  if (!payload || !payload.exp) return false;
+  if (!Number.isFinite(payload?.exp)) return true;
   return Date.now() >= payload.exp * 1000;
 }
 

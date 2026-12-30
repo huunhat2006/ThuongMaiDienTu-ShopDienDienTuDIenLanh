@@ -1,13 +1,13 @@
 import { Plus, Trash2 } from 'lucide-react';
 
 const PRESET_SPECS = [
-  ['Inverter', 'Có'],
-  ['Công suất', '1.5 HP'],
-  ['Dung tích', '350L'],
-  ['Loại gas', 'R32'],
-  ['Kích thước màn hình', '55 inch'],
-  ['Công suất tiêu thụ', '1100W'],
-  ['Xuất xứ', 'Thái Lan'],
+  ['inverter', 'true', 'Inverter'],
+  ['power_hp', '1.5HP', 'Công suất lạnh'],
+  ['capacity_liters', '350', 'Dung tích'],
+  ['gas_type', 'R32', 'Loại gas'],
+  ['screen_inch', '55', 'Kích thước màn hình'],
+  ['power_watts', '1100', 'Công suất điện'],
+  ['origin', 'Thái Lan', 'Xuất xứ'],
 ];
 
 export default function DynamicSpecsEditor({ entries = [], onChange }) {
@@ -33,14 +33,14 @@ export default function DynamicSpecsEditor({ entries = [], onChange }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs font-semibold text-slate-600">Gợi ý nhanh ngành điện máy:</span>
         <div className="flex flex-wrap gap-1.5">
-          {PRESET_SPECS.map(([k, v]) => (
+          {PRESET_SPECS.map(([k, v, label]) => (
             <button
               key={k}
               type="button"
               onClick={() => applyPreset(k, v)}
               className="text-[11px] px-2.5 py-1 rounded-full bg-[#F0FDFA] text-[#0D9488] border border-teal-200 hover:bg-teal-100 font-medium"
             >
-              + {k}
+              + {label}
             </button>
           ))}
         </div>

@@ -37,13 +37,13 @@ export default function AdminProductFormPage() {
   });
 
   const [specEntries, setSpecEntries] = useState([
-    { key: 'Inverter', value: 'Có' },
-    { key: 'Loại gas', value: 'R32' },
+    { key: 'inverter', value: 'true' },
+    { key: 'gas_type', value: 'R32' },
   ]);
 
   const [variants, setVariants] = useState([
     {
-      id: Date.now(),
+      id: null,
       skuCode: '',
       variantName: '',
       attributesText: '{"power_hp":"1.5HP","color":"Trắng"}',
@@ -57,7 +57,7 @@ export default function AdminProductFormPage() {
     Promise.all([adminApi.getCategories(), adminApi.getBrands()]).then(([cats, brs]) => {
       setCategories(cats);
       setBrands(brs);
-    });
+    }).catch(err => showToast(err.message, 'error'));
 
     if (isEdit) {
       adminApi.getProductById(id).then((p) => {
@@ -67,8 +67,8 @@ export default function AdminProductFormPage() {
           categoryId: p.categoryId || 1,
           brandId: p.brandId || 1,
           status: p.status || 'ACTIVE',
-          warrantyMonths: p.warrantyMonths || 24,
-          images: p.images?.length ? p.images : [''],
+          warrantyMonths: p.warrantyMonths ?? 24,
+          images: p.images?.length && !p.images[0].startsWith('data:') ? p.images : [''],
           titleSeo: p.titleSeo || '',
           shortDescription: p.shortDescription || '',
           detailedDescription: p.detailedDescription || '',
@@ -94,7 +94,7 @@ export default function AdminProductFormPage() {
             }))
           );
         }
-      });
+      }).catch(err => { showToast(err.message, 'error'); navigate('/admin/products'); });
     }
   }, [id, isEdit]);
 
@@ -137,19 +137,34 @@ export default function AdminProductFormPage() {
       return;
     }
 
-    const specs = {};
-    specEntries.forEach(({ key, value }) => {
-      if (key.trim()) specs[key.trim()] = value;
-    });
+    const keys = specEntries.map(row => row.key.trim()).filter(Boolean);
+    if (!variants.length || new Set(keys).size !== keys.length || !form.name.trim()) {
+      showToast('Cần tên sản phẩm, ít nhất một SKU và thông số không trùng tên.', 'error');
+      return;
+    }
+    const specs = Object.create(null);
+    for (const { key, value } of specEntries) {
+      const field = key.trim();
+      if (!field) continue;
+      const text = String(value).trim();
+      if (field === 'inverter' && !['true', 'false', 'có', 'không'].includes(text.toLowerCase())) {
+        showToast('Inverter chỉ nhận Có, Không, true hoặc false.', 'error');
+        return;
+      }
+      specs[field] = field === 'inverter' ? ['true', 'có'].includes(text.toLowerCase()) : text;
+    }
 
-    const parsedVariants = variants.map((v) => {
+    const parsedVariants = [];
+    for (const v of variants) {
       let attributes = {};
       try {
         attributes = v.attributesText ? JSON.parse(v.attributesText) : {};
+        if (!attributes || typeof attributes !== 'object' || Array.isArray(attributes)) throw new Error();
       } catch {
-        attributes = { label: v.variantName };
+        showToast('Thuộc tính của ' + v.skuCode + ' phải là một đối tượng JSON hợp lệ.', 'error');
+        return;
       }
-      return {
+      parsedVariants.push({
         id: v.id,
         skuCode: v.skuCode.trim().toUpperCase(),
         variantName: v.variantName.trim(),
@@ -157,8 +172,8 @@ export default function AdminProductFormPage() {
         originalPrice: Number(v.originalPrice),
         salePrice: Number(v.salePrice),
         stockQuantity: Number(v.stockQuantity),
-      };
-    });
+      });
+    }
 
     setSaving(true);
     try {
@@ -352,6 +367,7 @@ export default function AdminProductFormPage() {
       <AiDescriptionGenerator
         productName={form.name}
         categoryName={selectedCategoryName}
+        specsJson={Object.fromEntries(specEntries.map(({ key, value }) => [key, value]))}
         onApplyDraft={handleApplyAiDraft}
       />
 

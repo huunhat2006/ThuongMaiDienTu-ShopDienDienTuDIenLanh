@@ -100,6 +100,7 @@ class AdminCatalogServiceTest {
                 null,
                 null,
                 Map.of("inverter", true),
+                null, null, null, null,
                 List.of(badVariant)
         );
 

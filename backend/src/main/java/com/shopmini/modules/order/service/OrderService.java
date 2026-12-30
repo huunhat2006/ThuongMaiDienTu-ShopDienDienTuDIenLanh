@@ -118,7 +118,13 @@ public class OrderService {
 
             ProductVariant variant = variantRepository.findWithProductById(variantId)
                     .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy biến thể SKU"));
-            if (!variant.getProduct().isActive()) {
+            if (request.items() != null && request.items().stream().anyMatch(line ->
+                    variantId.equals(line.variantId()) && line.unitPrice() != null
+                            && variant.getSalePrice().compareTo(line.unitPrice()) != 0)) {
+                throw new BusinessException(ErrorCode.CONFLICT, "Giá đã đổi. Vui lòng kiểm tra lại giỏ hàng.");
+            }
+            if (!variant.getProduct().isActive() || !variant.getProduct().getCategory().isActive()
+                    || !variant.getProduct().getBrand().isActive()) {
                 throw new BusinessException(
                         ErrorCode.BAD_REQUEST,
                         "Sản phẩm " + variant.getProduct().getName() + " hiện không khả dụng"
@@ -189,8 +195,9 @@ public class OrderService {
             paymentTxRepository.save(tx);
 
             PaymentGatewayStrategy strategy = gatewayStrategies.get(method);
-            if (strategy != null) {
-                paymentUrl = strategy.createPaymentUrl(savedOrder.getOrderCode(), totalAmount, clientIp);
+            paymentUrl = strategy == null ? null : strategy.createPaymentUrl(savedOrder.getOrderCode(), totalAmount, clientIp);
+            if (!StringUtils.hasText(paymentUrl) || !paymentUrl.startsWith("https://")) {
+                throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, "Cổng thanh toán chưa sẵn sàng. Vui lòng chọn COD.");
             }
         }
 
@@ -208,7 +215,7 @@ public class OrderService {
 
     @Transactional(readOnly = true)
     public OrderResponse getOrderDetail(Long userId, String identifier) {
-        Order order = findOrderByIdentifier(identifier);
+        Order order = findOrderByIdentifier(identifier, false);
         if (!order.getUser().getId().equals(userId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "Bạn không có quyền xem đơn hàng này");
         }
@@ -217,7 +224,7 @@ public class OrderService {
 
     @Transactional
     public OrderResponse cancelOrder(Long userId, String identifier) {
-        Order order = findOrderByIdentifier(identifier);
+        Order order = findOrderByIdentifier(identifier, true);
         if (!order.getUser().getId().equals(userId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "Bạn không có quyền hủy đơn hàng này");
         }
@@ -256,8 +263,11 @@ public class OrderService {
 
     @Transactional
     public OrderResponse adminUpdateOrderStatus(String identifier, String nextStatusRaw) {
-        Order order = findOrderByIdentifier(identifier);
+        Order order = findOrderByIdentifier(identifier, true);
         OrderStatus nextStatus = parseOrderStatus(nextStatusRaw);
+        if (order.getOrderStatus() == OrderStatus.PENDING_PAYMENT && nextStatus == OrderStatus.CONFIRMED) {
+            throw new BusinessException(ErrorCode.INVALID_ORDER_TRANSITION, "Cần IPN hợp lệ để xác nhận thanh toán");
+        }
         OrderStatus next = orderStateMachine.transition(order.getOrderStatus(), nextStatus);
 
         order.setOrderStatus(next);
@@ -317,15 +327,15 @@ public class OrderService {
                 .toList();
     }
 
-    public Order findOrderByIdentifier(String identifier) {
+    private Order findOrderByIdentifier(String identifier, boolean lock) {
         if (!StringUtils.hasText(identifier)) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy đơn hàng");
         }
-        return orderRepository.findByOrderCode(identifier.trim())
+        return (lock ? orderRepository.findLockedByOrderCode(identifier.trim()) : orderRepository.findByOrderCode(identifier.trim()))
                 .or(() -> {
                     try {
                         Long id = Long.parseLong(identifier.trim());
-                        return orderRepository.findWithAssociationsById(id);
+                        return lock ? orderRepository.findLockedById(id) : orderRepository.findWithAssociationsById(id);
                     } catch (NumberFormatException ex) {
                         return java.util.Optional.empty();
                     }
@@ -354,9 +364,13 @@ public class OrderService {
     }
 
     private Map<Long, Integer> resolveItemQuantities(Long userId, List<CreateOrderItemRequest> items) {
-        Map<Long, Integer> quantities = new LinkedHashMap<>();
+        Map<Long, Integer> quantities = new java.util.TreeMap<>();
         if (items != null && !items.isEmpty()) {
             for (CreateOrderItemRequest item : items) {
+                if (item == null || item.quantity() <= 0 ||
+                        item.quantity() > Integer.MAX_VALUE - quantities.getOrDefault(item.variantId(), 0)) {
+                    throw new BusinessException(ErrorCode.BAD_REQUEST, "Số lượng SKU không hợp lệ");
+                }
                 quantities.merge(item.variantId(), item.quantity(), Integer::sum);
             }
             return quantities;

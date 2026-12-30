@@ -7,11 +7,11 @@ import static org.junit.jupiter.api.Assertions.*;
 class LoginAttemptServiceTest {
 
     @Test
-    void shouldLockAfterFiveFailedAttemptsAndResetOnSuccess() {
+    void shouldLockAfterSixFailedAttemptsAndResetOnSuccess() {
         LoginAttemptService service = new LoginAttemptService();
         String email = "user@shopmini.vn";
 
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 5; i++) {
             service.loginFailed(email);
             assertFalse(service.isBlocked(email));
         }

@@ -1,3 +1,4 @@
+import Pagination from '../../components/common/Pagination.jsx';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
@@ -25,32 +26,39 @@ export default function ProductDetailPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
+  const variantId = Number(new URLSearchParams(location.search).get('variantId'));
   const dispatch = useDispatch();
   const { showToast } = useToast();
 
   const { isAuthenticated } = useSelector((state) => state.auth);
 
+  const [error, setError] = useState('');
   const [detail, setDetail] = useState(null);
   const [selectedVariant, setSelectedVariant] = useState(null);
   const [quantity, setQuantity] = useState(1);
+  const [reviewPage, setReviewPage] = useState(1);
   const [starFilter, setStarFilter] = useState('ALL');
   const [descExpanded, setDescExpanded] = useState(false);
 
   useEffect(() => {
     let active = true;
+    setError('');
+    setDetail(null);
+    setReviewPage(1);
+    setStarFilter('ALL');
     storefrontApi.getProductDetail(slug).then((data) => {
       if (!active) return;
       setDetail(data);
-      const firstAvail =
-        data.product.variants.find((v) => v.stockQuantity > 0) || data.product.variants[0];
-      setSelectedVariant(firstAvail);
+      const { variants } = data.product;
+      setSelectedVariant(variants.find(v => v.id === variantId) || variants.find(v => v.stockQuantity > 0) || variants[0]);
       setQuantity(1);
-    });
+    }).catch(err => { if (active) setError(err.message); });
     return () => {
       active = false;
     };
-  }, [slug]);
+  }, [slug, variantId]);
 
+  if (error) return <p role="alert" className="p-8 text-center text-red-700">{error} <Link to="/products">Xem sản phẩm khác</Link></p>;
   if (!detail) {
     return (
       <div className="max-w-7xl mx-auto px-4 py-8">
@@ -169,7 +177,7 @@ export default function ProductDetailPage() {
               {formatVnd(sale)}
             </span>
             {discountPct > 0 && (
-              <span className="bg-[#EE4D2D] text-white text-xs font-bold px-2 py-0.5 rounded">
+              <span className="bg-[#0D9488] text-white text-xs font-bold px-2 py-0.5 rounded">
                 GIẢM {discountPct}%
               </span>
             )}
@@ -261,7 +269,7 @@ export default function ProductDetailPage() {
               type="button"
               disabled={outOfStock}
               onClick={() => requireAuthOrRun(true)}
-              className="flex-1 sm:flex-initial min-w-[180px] px-8 py-3 rounded-md bg-[#EE4D2D] hover:bg-[#D73211] text-white font-bold text-sm shadow-sm transition disabled:bg-slate-300 disabled:cursor-not-allowed"
+              className="flex-1 sm:flex-initial min-w-[180px] px-8 py-3 rounded-md bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold text-sm shadow-sm transition disabled:bg-slate-300 disabled:cursor-not-allowed"
             >
               {outOfStock ? 'Tạm hết hàng' : 'Mua ngay'}
             </button>
@@ -324,7 +332,7 @@ export default function ProductDetailPage() {
             <button
               key={tab.key}
               type="button"
-              onClick={() => setStarFilter(tab.key)}
+              onClick={() => { setStarFilter(tab.key); setReviewPage(1); }}
               className={`px-3.5 py-1.5 rounded-md text-xs font-semibold border transition ${
                 starFilter === tab.key
                   ? 'border-[#0D9488] bg-[#F0FDFA] text-[#0D9488]'
@@ -341,7 +349,7 @@ export default function ProductDetailPage() {
           {filteredReviews.length === 0 ? (
             <p className="text-sm text-slate-500 py-4">Chưa có đánh giá nào ở mức sao này.</p>
           ) : (
-            filteredReviews.map((rev) => (
+            filteredReviews.slice((reviewPage - 1) * 5, reviewPage * 5).map((rev) => (
               <div key={rev.id} className="py-4 space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="font-semibold text-sm text-slate-800">{rev.userName}</div>
@@ -360,6 +368,7 @@ export default function ProductDetailPage() {
             ))
           )}
         </div>
+        <Pagination page={reviewPage} totalPages={Math.ceil(filteredReviews.length / 5)} onPageChange={setReviewPage} />
       </section>
     </div>
   );

@@ -1,4 +1,4 @@
-const BADGE_CONFIG = {
+export const BADGE_CONFIG = {
   PENDING_PAYMENT: { label: 'Chờ thanh toán', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
   PENDING: { label: 'Chờ xác nhận', cls: 'bg-blue-50 text-blue-700 border-blue-200' },
   PENDING_CONFIRMATION: { label: 'Chờ xác nhận', cls: 'bg-blue-50 text-blue-700 border-blue-200' },

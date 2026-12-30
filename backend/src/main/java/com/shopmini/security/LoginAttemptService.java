@@ -36,7 +36,7 @@ public class LoginAttemptService {
                 return new AttemptRecord(1, null);
             }
             int nextCount = existing.count() + 1;
-            Instant lockTime = nextCount >= MAX_ATTEMPTS ? Instant.now().plusSeconds(LOCK_SECONDS) : null;
+            Instant lockTime = nextCount > MAX_ATTEMPTS ? Instant.now().plusSeconds(LOCK_SECONDS) : null;
             return new AttemptRecord(nextCount, lockTime);
         });
     }

@@ -25,39 +25,46 @@ ext {
 }
 
 dependencies {
-    // Spring Boot Starters (Web + RestClient, WebFlux/WebClient, Security, JPA, Validation)
     implementation 'org.springframework.boot:spring-boot-starter-web'
     implementation 'org.springframework.boot:spring-boot-starter-webflux'
     implementation 'org.springframework.boot:spring-boot-starter-security'
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
     implementation 'org.springframework.boot:spring-boot-starter-validation'
 
-    // JSON Serialization & Schema Parsing (Jackson)
     implementation 'com.fasterxml.jackson.core:jackson-databind'
     implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310'
 
-    // Database Driver & Flyway Migrations (MySQL 8.0)
     runtimeOnly 'com.mysql:mysql-connector-j'
     implementation 'org.flywaydb:flyway-core'
     implementation 'org.flywaydb:flyway-mysql'
 
-    // JWT (JJWT)
     implementation "io.jsonwebtoken:jjwt-api:${jjwtVersion}"
     runtimeOnly "io.jsonwebtoken:jjwt-impl:${jjwtVersion}"
     runtimeOnly "io.jsonwebtoken:jjwt-jackson:${jjwtVersion}"
 
-    // HTML Sanitizer (làm sạch detailed_description_html từ Gemini AI)
     implementation "org.jsoup:jsoup:${jsoupVersion}"
 
-    // OpenAPI / Swagger UI
     implementation "org.springdoc:springdoc-openapi-starter-webmvc-ui:${springdocVersion}"
 
-    // Testing
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.security:spring-security-test'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testRuntimeOnly 'com.h2database:h2'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
 }
 
 tasks.named('test') {
+    systemProperty 'file.encoding', 'UTF-8'
     useJUnitPlatform()
+    doFirst {
+        def agent = classpath.files.find { it.name.startsWith('byte-buddy-agent-') }
+        if (agent) jvmArgs "-javaagent:${agent.absolutePath}"
+    }
+}
+
+tasks.named('processResources') {
+    from('../database/migrations') { into 'db/migration' }
 }

@@ -34,7 +34,7 @@ export const ENDPOINTS = {
     CREATE: '/reviews',
   },
   ADMIN: {
-    DASHBOARD: '/admin/dashboard',
+    DASHBOARD: '/admin/dashboard/stats',
     CATEGORIES: '/admin/categories',
     CATEGORY_DETAIL: (id) => `/admin/categories/${id}`,
     BRANDS: '/admin/brands',
@@ -49,7 +49,7 @@ export const ENDPOINTS = {
     REVIEWS: '/admin/reviews',
     REVIEW_VISIBILITY: (id) => `/admin/reviews/${id}/visibility`,
     REVIEW_AI_REFRESH: (productId) => `/admin/reviews/products/${productId}/ai-summary/refresh`,
-    AI_GENERATE_DESCRIPTION: '/admin/ai/generate-description',
-    AI_REGENERATE_FIELD: '/admin/ai/regenerate-field',
+    AI_GENERATE_DESCRIPTION: '/admin/ai/products/generate-description',
+    AI_REGENERATE_FIELD: '/admin/ai/products/regenerate-field',
   },
 };

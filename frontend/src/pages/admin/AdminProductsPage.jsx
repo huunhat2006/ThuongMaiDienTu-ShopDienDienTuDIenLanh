@@ -26,18 +26,22 @@ export default function AdminProductsPage() {
     Promise.all([adminApi.getCategories(), adminApi.getBrands()]).then(([cats, brs]) => {
       setCategories(cats);
       setBrands(brs);
-    });
+    }).catch(err => showToast(err.message, 'error'));
   }, []);
 
   useEffect(() => {
-    loadProducts(filters);
+    loadProducts(filters).catch(err => showToast(err.message, 'error'));
   }, [filters]);
 
   const handleToggleVisibility = async (product) => {
-    const nextStatus = product.status === 'ACTIVE' ? 'HIDDEN' : 'ACTIVE';
-    await adminApi.updateProductStatus(product.id, nextStatus);
-    await loadProducts(filters);
-    showToast(`Đã chuyển sản phẩm sang trạng thái ${nextStatus}`);
+    try {
+      const nextStatus = product.status === 'ACTIVE' ? 'HIDDEN' : 'ACTIVE';
+      await adminApi.updateProductStatus(product.id, nextStatus);
+      await loadProducts(filters);
+      showToast(`Đã chuyển sản phẩm sang trạng thái ${nextStatus}`);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
   };
 
   return (

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useOutletContext } from 'react-router-dom';
 import {
   Wrench,
   ShieldCheck,
@@ -16,7 +16,6 @@ import {
   ChevronRight,
   ArrowRight,
 } from 'lucide-react';
-import { CATEGORIES } from '../../data/mockData.js';
 import { storefrontApi } from '../../api/storefrontApi.js';
 import ProductCard from '../../components/product/ProductCard.jsx';
 import FlashSaleCard from '../../components/product/FlashSaleCard.jsx';
@@ -57,29 +56,16 @@ const CATEGORY_ICONS = {
   air: Fan,
 };
 
-function formatCountdown(seconds) {
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = seconds % 60;
-  return [h, m, s].map((v) => String(v).padStart(2, '0'));
-}
-
 export default function HomePage() {
   const [slideIdx, setSlideIdx] = useState(0);
-  const [countdown, setCountdown] = useState(5 * 3600 + 24 * 60 + 48);
+  const { categories } = useOutletContext();
+  const [loadError, setLoadError] = useState('');
   const [products, setProducts] = useState([]);
 
   useEffect(() => {
     storefrontApi.getProducts({ page: 1, size: 18 }).then((res) => {
       setProducts(res.items || []);
-    });
-  }, []);
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setCountdown((prev) => (prev > 0 ? prev - 1 : 3600 * 6));
-    }, 1000);
-    return () => clearInterval(timer);
+    }).catch(err => setLoadError(err.message));
   }, []);
 
   useEffect(() => {
@@ -89,7 +75,7 @@ export default function HomePage() {
     return () => clearInterval(slider);
   }, []);
 
-  const [hh, mm, ss] = formatCountdown(countdown);
+  if (loadError) return <p role="alert" className="p-8 text-center text-red-700">{loadError}</p>;
   const slide = HERO_SLIDES[slideIdx];
   const flashSaleProducts = products.filter((p) => p.isFlashSale).slice(0, 6);
   const suggestedProducts = products.slice(0, 18);
@@ -103,7 +89,7 @@ export default function HomePage() {
           <div
             className={`lg:col-span-8 relative rounded-lg overflow-hidden bg-gradient-to-r ${slide.gradient} text-white p-6 sm:p-10 min-h-[240px] sm:min-h-[280px] flex flex-col justify-center`}
           >
-            <span className="inline-block w-fit bg-[#EE4D2D] text-white text-[11px] font-bold px-2.5 py-1 rounded-full mb-3">
+            <span className="inline-block w-fit bg-[#0D9488] text-white text-[11px] font-bold px-2.5 py-1 rounded-full mb-3">
               {slide.badge}
             </span>
             <h1 className="text-2xl sm:text-3xl font-extrabold max-w-lg leading-tight">
@@ -221,8 +207,8 @@ export default function HomePage() {
         </div>
 
         <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
-          {CATEGORIES.map((cat) => {
-            const Icon = CATEGORY_ICONS[cat.iconKey] || Zap;
+          {categories.map((cat) => {
+            const Icon = Object.values(CATEGORY_ICONS)[cat.id - 1] || Zap;
             return (
               <Link
                 key={cat.id}
@@ -246,24 +232,15 @@ export default function HomePage() {
       {flashSaleProducts.length > 0 && (
         <section className="bg-white rounded-xl p-4 shadow-sm border border-slate-100">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-            <div className="flex items-center gap-3">
-              <div className="flex items-center gap-1.5 text-[#EE4D2D] font-extrabold text-lg italic tracking-tight">
-                <Zap className="w-5 h-5 fill-[#EE4D2D]" />
-                FLASH SALE ĐIỆN MÁY
-              </div>
-              <div className="flex items-center gap-1 text-xs font-bold">
-                <span className="bg-slate-900 text-white px-1.5 py-0.5 rounded">{hh}</span>
-                <span>:</span>
-                <span className="bg-slate-900 text-white px-1.5 py-0.5 rounded">{mm}</span>
-                <span>:</span>
-                <span className="bg-slate-900 text-white px-1.5 py-0.5 rounded">{ss}</span>
-              </div>
-            </div>
+            <h2 className="flex items-center gap-1.5 text-[#0F766E] font-extrabold text-lg tracking-tight">
+              <Zap className="w-5 h-5 fill-[#14B8A6]" />
+              FLASH SALE ĐIỆN MÁY
+            </h2>
             <Link
               to="/products?sort=bestseller"
               className="text-xs font-semibold text-[#0D9488] hover:underline"
             >
-              Xem tất cả &gt;
+              Xem hàng bán chạy &gt;
             </Link>
           </div>
 

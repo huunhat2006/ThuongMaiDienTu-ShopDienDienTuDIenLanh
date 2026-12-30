@@ -32,7 +32,7 @@ export default function AdminCatalogPage() {
   };
 
   useEffect(() => {
-    loadData();
+    loadData().catch(err => showToast(err.message, 'error'));
   }, []);
 
   const openModal = (type, item = null) => {
@@ -76,14 +76,18 @@ export default function AdminCatalogPage() {
   };
 
   const handleToggleActive = async (type, item) => {
-    setErrorBanner('');
-    if (type === 'category') {
-      await adminApi.updateCategory(item.id, { isActive: !item.isActive });
-    } else {
-      await adminApi.updateBrand(item.id, { isActive: !item.isActive });
+    try {
+      setErrorBanner('');
+      if (type === 'category') {
+        await adminApi.updateCategory(item.id, { isActive: !item.isActive });
+      } else {
+        await adminApi.updateBrand(item.id, { isActive: !item.isActive });
+      }
+      await loadData();
+      showToast(`Đã ${item.isActive ? 'ẩn' : 'kích hoạt'} ${item.name}`);
+    } catch (err) {
+      showToast(err.message, 'error');
     }
-    await loadData();
-    showToast(`Đã ${item.isActive ? 'ẩn' : 'kích hoạt'} ${item.name}`);
   };
 
   const handleDelete = async (type, item) => {

@@ -3,13 +3,11 @@ services:
     image: mysql:8.0
     container_name: shopmini-mysql
     restart: unless-stopped
-    env_file:
-      - ./.env
     environment:
       MYSQL_DATABASE: ${DB_NAME:-shop_dien_tu_dien_lanh}
       MYSQL_USER: ${DB_USER:-shopmini_user}
-      MYSQL_PASSWORD: ${DB_PASSWORD:-change_me_strong_password}
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-change_me_root_password}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD required}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD required}
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
@@ -36,7 +34,7 @@ services:
       DB_HOST: mysql
       DB_PORT: 3306
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
-      FLYWAY_LOCATIONS: filesystem:/app/database/migrations
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET required}
     ports:
       - "8080:8080"
     depends_on:

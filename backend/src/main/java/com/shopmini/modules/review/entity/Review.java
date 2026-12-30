@@ -21,7 +21,7 @@ public class Review {
     @Column(name = "order_id", nullable = false)
     private Long orderId;
 
-    @Column(nullable = false)
+    @Column(nullable = false, columnDefinition = "TINYINT")
     private short rating;
 
     @Column(nullable = false, columnDefinition = "TEXT")

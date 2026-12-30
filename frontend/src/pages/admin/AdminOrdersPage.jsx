@@ -9,20 +9,16 @@ import Modal from '../../components/common/Modal.jsx';
 const ORDER_TABS = [
   { key: 'ALL', label: 'Tất cả' },
   { key: 'PENDING_PAYMENT', label: 'Chờ thanh toán' },
-  { key: 'PENDING', label: 'Chờ xác nhận' },
+  { key: 'PENDING_CONFIRMATION', label: 'Chờ xác nhận' },
   { key: 'CONFIRMED', label: 'Đã xác nhận' },
   { key: 'SHIPPING', label: 'Đang giao' },
   { key: 'COMPLETED', label: 'Hoàn thành' },
+  { key: 'RETURNED', label: 'Trả hàng' },
   { key: 'CANCELLED', label: 'Đã hủy' },
 ];
 
 const NEXT_TRANSITIONS = {
   PENDING_PAYMENT: [
-    { next: 'CONFIRMED', label: 'Xác nhận đơn', icon: CheckCircle2, cls: 'bg-[#0D9488] hover:bg-[#0F766E] text-white' },
-    { next: 'CANCELLED', label: 'Hủy đơn', icon: XCircle, cls: 'border border-red-300 text-red-600 hover:bg-red-50' },
-  ],
-  PENDING: [
-    { next: 'CONFIRMED', label: 'Xác nhận đơn', icon: CheckCircle2, cls: 'bg-[#0D9488] hover:bg-[#0F766E] text-white' },
     { next: 'CANCELLED', label: 'Hủy đơn', icon: XCircle, cls: 'border border-red-300 text-red-600 hover:bg-red-50' },
   ],
   PENDING_CONFIRMATION: [
@@ -33,6 +29,7 @@ const NEXT_TRANSITIONS = {
     { next: 'SHIPPING', label: 'Chuyển sang Đang giao', icon: Truck, cls: 'bg-[#0D9488] hover:bg-[#0F766E] text-white' },
   ],
   SHIPPING: [
+    { next: 'RETURNED', label: 'Trả hàng', icon: XCircle, cls: 'border border-red-300 text-red-600 hover:bg-red-50' },
     { next: 'COMPLETED', label: 'Hoàn thành đơn hàng', icon: PackageCheck, cls: 'bg-emerald-600 hover:bg-emerald-700 text-white' },
   ],
   COMPLETED: [],
@@ -54,7 +51,7 @@ export default function AdminOrdersPage() {
   };
 
   useEffect(() => {
-    loadOrders();
+    loadOrders().catch(err => showToast(err.message, 'error'));
   }, [statusTab, keyword]);
 
   const handleTransition = async (orderCode, nextStatus) => {

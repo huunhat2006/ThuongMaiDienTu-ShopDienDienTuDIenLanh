@@ -44,7 +44,10 @@ public class AdminDashboardService {
     }
 
     public AdminDashboardResponse getDashboardStats() {
-        BigDecimal totalRevenue = orderRepository.sumTotalAmountByOrderStatus(OrderStatus.COMPLETED);
+        return overview(orderRepository.sumTotalAmountByOrderStatus(OrderStatus.COMPLETED));
+    }
+
+    AdminDashboardResponse overview(BigDecimal totalRevenue) {
         long pendingOrdersCount = orderRepository.countByOrderStatusIn(PENDING_STATUSES);
         long lowStockCount = variantRepository.countByStockQuantityLessThanEqual(LOW_STOCK_THRESHOLD);
         long totalReviewsCount = reviewRepository.count();

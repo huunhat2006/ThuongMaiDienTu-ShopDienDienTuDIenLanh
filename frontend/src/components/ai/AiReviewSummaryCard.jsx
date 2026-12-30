@@ -71,7 +71,7 @@ export default function AiReviewSummaryCard({ summary }) {
             </div>
             <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
               <div
-                className="h-full bg-[#EE4D2D] rounded-full"
+                className="h-full bg-[#EF4444] rounded-full"
                 style={{ width: `${summary.negativePercent}%` }}
               />
             </div>

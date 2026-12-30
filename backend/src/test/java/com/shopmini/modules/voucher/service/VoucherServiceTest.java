@@ -50,6 +50,15 @@ class VoucherServiceTest {
                 voucherService.validateVoucher(new ValidateVoucherRequest("GIAM300K", new BigDecimal("4000000"))));
     }
 
+    @Test
+    void rejectsExpiredAndBelowMinimumVouchers() {
+        Voucher voucher = buildVoucher("CAP", "PERCENT", "10", "500000", "5000000", 2, 0);
+        when(voucherRepository.findByCodeIgnoreCase("CAP")).thenReturn(Optional.of(voucher));
+        assertThrows(BusinessException.class, () -> voucherService.findAndValidateForOrder("CAP", BigDecimal.TEN));
+        voucher.setEndDate(Instant.now().minusSeconds(1));
+        assertThrows(BusinessException.class, () -> voucherService.findAndValidateForOrder("CAP", BigDecimal.TEN.pow(7)));
+    }
+
     private Voucher buildVoucher(
             String code,
             String type,

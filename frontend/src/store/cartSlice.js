@@ -37,6 +37,7 @@ const cartSlice = createSlice({
     items: [],
     selectedIds: [],
     loading: false,
+    error: null,
   },
   reducers: {
     toggleSelectCartItem: (state, action) => {
@@ -48,13 +49,15 @@ const cartSlice = createSlice({
       }
     },
     toggleSelectAllCartItems: (state, action) => {
-      const selectableIds = state.items.filter((i) => i.stockQuantity > 0).map((i) => i.id);
+      const selectableIds = state.items.filter((i) => !i.productHidden && i.stockQuantity > 0).map((i) => i.id);
       state.selectedIds = action.payload ? selectableIds : [];
     },
     setSelectedCartIds: (state, action) => {
       state.selectedIds = action.payload;
     },
     clearCartLocal: (state) => {
+      state.loading = false;
+      state.error = null;
       state.items = [];
       state.selectedIds = [];
     },
@@ -62,23 +65,26 @@ const cartSlice = createSlice({
   extraReducers: (builder) => {
     const syncItems = (state, action) => {
       state.loading = false;
+      state.error = null;
       const items = action.payload?.items || [];
       state.items = items;
-      const validIds = new Set(items.filter((i) => i.stockQuantity > 0).map((i) => i.id));
+      const validIds = new Set(items.filter((i) => !i.productHidden && i.stockQuantity > 0).map((i) => i.id));
       state.selectedIds = state.selectedIds.filter((id) => validIds.has(id));
     };
 
     builder
       .addCase(fetchCart.pending, (state) => {
         state.loading = true;
+        state.error = null;
       })
       .addCase(fetchCart.fulfilled, syncItems)
-      .addCase(fetchCart.rejected, (state) => {
+      .addCase(fetchCart.rejected, (state, action) => {
+        state.error = action.error.message || 'Vui lòng kiểm tra kết nối.';
         state.loading = false;
       })
       .addCase(addToCartThunk.fulfilled, (state, action) => {
         syncItems(state, action);
-        const latest = state.items[state.items.length - 1];
+        const latest = state.items.find(item => item.variantId === action.meta.arg.variantId);
         if (latest && latest.stockQuantity > 0 && !state.selectedIds.includes(latest.id)) {
           state.selectedIds.push(latest.id);
         }

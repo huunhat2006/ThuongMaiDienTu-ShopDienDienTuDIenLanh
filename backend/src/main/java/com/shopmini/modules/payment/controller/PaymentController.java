@@ -1,6 +1,6 @@
 package com.shopmini.modules.payment.controller;
 
-import com.shopmini.common.response.ApiResponse;
+import org.springframework.http.ResponseEntity;
 import com.shopmini.modules.payment.service.PaymentService;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -22,21 +22,22 @@ public class PaymentController {
     }
 
     @RequestMapping(value = {"/vnpay/ipn", "/vnpay-ipn"}, method = {RequestMethod.GET, RequestMethod.POST})
-    public ApiResponse<Map<String, Object>> vnpayIpn(
+    public Map<String, Object> vnpayIpn(
             @RequestParam Map<String, String> queryParams,
             @RequestBody(required = false) Map<String, Object> bodyParams
     ) {
         Map<String, String> merged = mergeParams(queryParams, bodyParams);
-        return ApiResponse.ok("VNPay IPN processed", paymentService.handleVnpayIpn(merged));
+        return paymentService.handleVnpayIpn(merged);
     }
 
     @RequestMapping(value = {"/momo/ipn", "/momo-ipn"}, method = {RequestMethod.POST, RequestMethod.GET})
-    public ApiResponse<Map<String, Object>> momoIpn(
+    public ResponseEntity<Void> momoIpn(
             @RequestParam Map<String, String> queryParams,
             @RequestBody(required = false) Map<String, Object> bodyParams
     ) {
         Map<String, String> merged = mergeParams(queryParams, bodyParams);
-        return ApiResponse.ok("MoMo IPN processed", paymentService.handleMomoIpn(merged));
+        paymentService.handleMomoIpn(merged);
+        return ResponseEntity.noContent().build();
     }
 
     private Map<String, String> mergeParams(Map<String, String> queryParams, Map<String, Object> bodyParams) {

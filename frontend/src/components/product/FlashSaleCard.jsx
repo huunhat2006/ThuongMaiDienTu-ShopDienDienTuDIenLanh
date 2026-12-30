@@ -3,17 +3,17 @@ import { Flame } from 'lucide-react';
 import { formatVnd } from '../../utils/formatCurrency.js';
 
 export default function FlashSaleCard({ product }) {
-  const variant = product.variants[0];
+  const variant = product.variants.find(item => item.salePrice <= item.originalPrice * 0.9) || product.variants[0];
   const orig = variant?.originalPrice || 0;
   const sale = variant?.salePrice || 0;
   const discountPct = orig > sale ? Math.round(((orig - sale) / orig) * 100) : 0;
-  const sold = product.flashSold || 12;
-  const total = product.flashTotal || 20;
+  const sold = product.flashSold ?? 0;
+  const total = Math.max(sold, product.flashTotal ?? 0, 1);
   const pct = Math.min(100, Math.round((sold / total) * 100));
 
   return (
     <Link
-      to={`/products/${product.slug}`}
+      to={`/products/${product.slug}${variant ? `?variantId=${variant.id}` : ''}`}
       className="bg-white rounded-md border border-slate-100 hover:border-[#EE4D2D]/50 hover:shadow-md transition p-2.5 flex flex-col gap-2"
     >
       <div className="relative aspect-square rounded overflow-hidden bg-slate-50">
@@ -23,7 +23,7 @@ export default function FlashSaleCard({ product }) {
           className="w-full h-full object-cover"
         />
         {discountPct > 0 && (
-          <span className="absolute top-0 right-0 bg-[#EE4D2D] text-white text-[11px] font-bold px-1.5 py-0.5 rounded-bl">
+          <span className="absolute top-0 right-0 bg-[#0D9488] text-white text-[11px] font-bold px-1.5 py-0.5 rounded-bl">
             -{discountPct}%
           </span>
         )}

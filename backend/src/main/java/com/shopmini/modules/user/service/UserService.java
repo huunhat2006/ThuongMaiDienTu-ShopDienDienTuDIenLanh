@@ -71,6 +71,7 @@ public class UserService {
 
     @Transactional
     public List<AddressResponse> createAddress(Long userId, AddressRequest request) {
+        userRepository.lockUser(userId);
         long count = addressRepository.countByUserId(userId);
         if (count >= MAX_ADDRESSES_PER_USER) {
             throw new BusinessException(
@@ -98,6 +99,7 @@ public class UserService {
 
     @Transactional
     public List<AddressResponse> updateAddress(Long userId, Long addressId, AddressRequest request) {
+        userRepository.lockUser(userId);
         UserAddress target = addressRepository.findByIdAndUserId(addressId, userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy địa chỉ nhận hàng"));
 
@@ -136,6 +138,7 @@ public class UserService {
 
     @Transactional
     public List<AddressResponse> setDefaultAddress(Long userId, Long addressId) {
+        userRepository.lockUser(userId);
         UserAddress target = addressRepository.findByIdAndUserId(addressId, userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy địa chỉ nhận hàng"));
 
@@ -148,6 +151,7 @@ public class UserService {
 
     @Transactional
     public List<AddressResponse> deleteAddress(Long userId, Long addressId) {
+        userRepository.lockUser(userId);
         UserAddress target = addressRepository.findByIdAndUserId(addressId, userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy địa chỉ nhận hàng"));
 

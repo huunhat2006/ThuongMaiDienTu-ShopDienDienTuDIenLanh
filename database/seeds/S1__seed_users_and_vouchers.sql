@@ -1,5 +1,4 @@
 -- S1: Sample Admin, Customers (BCrypt $2a$10$) & Vouchers
--- Mật khẩu mẫu cho các tài khoản dev seed bên dưới: secret (thay đổi ngay khi lên môi trường thực tế)
 INSERT INTO users (email, password_hash, full_name, phone, role, status) VALUES
 ('admin@shopmini.vn', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'Quản Trị Viên ShopMini', '0901000001', 'ROLE_ADMIN', 'ACTIVE'),
 ('khach1@shopmini.vn', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'Nguyễn Văn An', '0902000002', 'ROLE_CUSTOMER', 'ACTIVE'),

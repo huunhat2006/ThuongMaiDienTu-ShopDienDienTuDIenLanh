@@ -3,6 +3,8 @@ package com.shopmini.modules.ai.service.impl;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.shopmini.common.constant.ErrorCode;
+import com.shopmini.common.exception.BusinessException;
 import com.shopmini.common.util.HtmlSanitizerUtils;
 import com.shopmini.modules.ai.client.GeminiApiClient;
 import com.shopmini.modules.ai.dto.ProductDescriptionAiRequest;
@@ -72,6 +74,10 @@ public class GeminiAiIntegrationServiceImpl implements AiIntegrationService {
 
     @Override
     public RegeneratedFieldResponse regenerateDescriptionField(RegenerateFieldRequest request) {
+        if (!List.of("title_seo", "short_description", "detailed_description_html", "highlights",
+                "suggested_tags", "target_audience").contains(request.targetField())) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "Trường mô tả không hợp lệ");
+        }
         String template = templateLoader.loadTemplate("classpath:prompts/product-description-regenerate-field.txt");
         JsonNode schema = templateLoader.loadSchema("classpath:prompts/schemas/product-description-field-schema.json");
 
@@ -89,6 +95,11 @@ public class GeminiAiIntegrationServiceImpl implements AiIntegrationService {
         RegeneratedFieldResponse result = geminiApiClient.generateStructuredJson(
                 prompt, schema, descriptionTemperature, RegeneratedFieldResponse.class
         );
+        boolean listField = List.of("highlights", "suggested_tags").contains(request.targetField());
+        if (!request.targetField().equals(result.fieldName()) ||
+                (listField ? result.listValue() == null || result.listValue().isEmpty() : !StringUtils.hasText(result.textValue()))) {
+            throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, "AI trả sai trường. Vui lòng chỉnh sửa thủ công.");
+        }
         if ("detailed_description_html".equals(result.fieldName()) && result.textValue() != null) {
             return result.withTextValue(HtmlSanitizerUtils.sanitizeProductHtml(result.textValue()));
         }

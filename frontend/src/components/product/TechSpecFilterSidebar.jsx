@@ -1,11 +1,18 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Filter, RotateCcw } from 'lucide-react';
-import { BRANDS, CATEGORIES } from '../../data/mockData.js';
+import { useOutletContext } from 'react-router-dom';
 
 export default function TechSpecFilterSidebar({ filters, onChange, onReset }) {
+  const { categories, brands } = useOutletContext();
+  const options = categories.find(item => item.id === filters.categoryId)?.filterKeys;
+  const shows = key => !options || options.includes(key);
   const [minInput, setMinInput] = useState(filters.minPrice || '');
   const [maxInput, setMaxInput] = useState(filters.maxPrice || '');
 
+  useEffect(() => {
+    setMinInput(filters.minPrice || '');
+    setMaxInput(filters.maxPrice || '');
+  }, [filters.minPrice, filters.maxPrice]);
   const toggleBrand = (brandId) => {
     const current = filters.brandIds || [];
     const next = current.includes(brandId)
@@ -16,6 +23,7 @@ export default function TechSpecFilterSidebar({ filters, onChange, onReset }) {
 
   const applyPrice = (e) => {
     e.preventDefault();
+    if (minInput && maxInput && +minInput > +maxInput) return;
     onChange({ minPrice: minInput, maxPrice: maxInput, page: 1 });
   };
 
@@ -55,7 +63,7 @@ export default function TechSpecFilterSidebar({ filters, onChange, onReset }) {
               Tất cả ngành hàng
             </button>
           </li>
-          {CATEGORIES.map((cat) => (
+          {categories.map((cat) => (
             <li key={cat.id}>
               <button
                 type="button"
@@ -79,7 +87,7 @@ export default function TechSpecFilterSidebar({ filters, onChange, onReset }) {
       <div>
         <h4 className="font-semibold text-slate-800 text-xs uppercase mb-2.5">Thương hiệu</h4>
         <div className="grid grid-cols-2 gap-1.5 text-xs">
-          {BRANDS.map((brand) => {
+          {brands.map((brand) => {
             const checked = (filters.brandIds || []).includes(brand.id);
             return (
               <label
@@ -144,6 +152,7 @@ export default function TechSpecFilterSidebar({ filters, onChange, onReset }) {
               </button>
             ))}
           </div>
+          {minInput && maxInput && +minInput > +maxInput && <p role="alert" className="text-xs text-red-600">Giá tối đa phải từ giá tối thiểu trở lên.</p>}
           <button
             type="submit"
             className="w-full bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-semibold py-2 rounded transition"
@@ -159,114 +168,121 @@ export default function TechSpecFilterSidebar({ filters, onChange, onReset }) {
       <div className="space-y-3">
         <h4 className="font-semibold text-slate-800 text-xs uppercase">Thông số kỹ thuật</h4>
 
-        <label className="flex items-center justify-between p-2 rounded bg-[#F0FDFA] border border-teal-100 cursor-pointer">
-          <span className="text-xs font-medium text-[#0D9488]">Công nghệ Inverter</span>
-          <input
-            type="checkbox"
-            checked={Boolean(filters.inverter)}
-            onChange={(e) => onChange({ inverter: e.target.checked ? true : null, page: 1 })}
-            className="rounded border-teal-300 text-[#0D9488] focus:ring-[#0D9488]"
-          />
-        </label>
+        {shows('inverter') && (
+          <label className="block text-xs font-medium text-slate-700">
+            Công nghệ Inverter
+            <select value={filters.inverter ?? ''} className="mt-1 w-full rounded border border-slate-200 p-2"
+              onChange={event => onChange({ inverter: event.target.value === '' ? null : event.target.value === 'true', page: 1 })}>
+              <option value="">Tất cả</option>
+              <option value="true">Có Inverter</option>
+              <option value="false">Không Inverter</option>
+            </select>
+          </label>
+        )}
 
-        {/* Công suất HP */}
-        <div>
-          <div className="text-xs font-medium text-slate-700 mb-1.5">Công suất lạnh (HP)</div>
-          <div className="flex flex-wrap gap-1.5">
-            {['1.0HP', '1.5HP', '2.0HP'].map((hp) => (
-              <button
-                key={hp}
-                type="button"
-                onClick={() =>
-                  onChange({ powerHp: filters.powerHp === hp ? '' : hp, page: 1 })
-                }
-                className={`px-2 py-1 text-xs rounded border ${
-                  filters.powerHp === hp
-                    ? 'border-[#0D9488] bg-[#F0FDFA] text-[#0D9488] font-semibold'
-                    : 'border-slate-200 text-slate-600 hover:border-[#0D9488]'
-                }`}
-              >
-                {hp}
-              </button>
-            ))}
+        {shows('power_hp') && (
+          <div>
+            <div className="text-xs font-medium text-slate-700 mb-1.5">Công suất lạnh (HP)</div>
+            <div className="flex flex-wrap gap-1.5">
+              {['1.0HP', '1.5HP', '2.0HP'].map((hp) => (
+                <button
+                  key={hp}
+                  type="button"
+                  onClick={() =>
+                    onChange({ powerHp: filters.powerHp === hp ? '' : hp, page: 1 })
+                  }
+                  className={`px-2 py-1 text-xs rounded border ${
+                    filters.powerHp === hp
+                      ? 'border-[#0D9488] bg-[#F0FDFA] text-[#0D9488] font-semibold'
+                      : 'border-slate-200 text-slate-600 hover:border-[#0D9488]'
+                  }`}
+                >
+                  {hp}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
-        {/* Công suất điện W */}
-        <div>
-          <div className="text-xs font-medium text-slate-700 mb-1.5">Công suất điện (W)</div>
-          <select
-            value={filters.powerWattsRange || ''}
-            onChange={(e) => onChange({ powerWattsRange: e.target.value, page: 1 })}
-            className="w-full px-2 py-1.5 text-xs border border-slate-200 rounded focus:border-[#0D9488] focus:outline-none"
-          >
-            <option value="">Tất cả công suất</option>
-            <option value="lt500">Dưới 500W</option>
-            <option value="500-1500">500W - 1500W</option>
-            <option value="gt1500">Trên 1500W</option>
-          </select>
-        </div>
-
-        {/* Dung tích Lít */}
-        <div>
-          <div className="text-xs font-medium text-slate-700 mb-1.5">Dung tích (Lít)</div>
-          <select
-            value={filters.capacityRange || ''}
-            onChange={(e) => onChange({ capacityRange: e.target.value, page: 1 })}
-            className="w-full px-2 py-1.5 text-xs border border-slate-200 rounded focus:border-[#0D9488] focus:outline-none"
-          >
-            <option value="">Tất cả dung tích</option>
-            <option value="lt250">Dưới 250 Lít</option>
-            <option value="250-400">250 - 400 Lít</option>
-            <option value="gt400">Trên 400 Lít</option>
-          </select>
-        </div>
-
-        {/* Kích thước Tivi */}
-        <div>
-          <div className="text-xs font-medium text-slate-700 mb-1.5">Kích thước màn hình</div>
-          <div className="flex flex-wrap gap-1.5">
-            {['43', '55', '65+'].map((inch) => (
-              <button
-                key={inch}
-                type="button"
-                onClick={() =>
-                  onChange({ screenInch: filters.screenInch === inch ? '' : inch, page: 1 })
-                }
-                className={`px-2 py-1 text-xs rounded border ${
-                  filters.screenInch === inch
-                    ? 'border-[#0D9488] bg-[#F0FDFA] text-[#0D9488] font-semibold'
-                    : 'border-slate-200 text-slate-600 hover:border-[#0D9488]'
-                }`}
-              >
-                {inch} Inch
-              </button>
-            ))}
+        {shows('power_watts') && (
+          <div>
+            <div className="text-xs font-medium text-slate-700 mb-1.5">Công suất điện (W)</div>
+            <select
+              value={filters.powerWattsRange || ''}
+              onChange={(e) => onChange({ powerWattsRange: e.target.value, page: 1 })}
+              className="w-full px-2 py-1.5 text-xs border border-slate-200 rounded focus:border-[#0D9488] focus:outline-none"
+            >
+              <option value="">Tất cả công suất</option>
+              <option value="lt500">Dưới 500W</option>
+              <option value="500-1500">500W - 1500W</option>
+              <option value="gt1500">Trên 1500W</option>
+            </select>
           </div>
-        </div>
+        )}
 
-        {/* Môi chất lạnh Gas */}
-        <div>
-          <div className="text-xs font-medium text-slate-700 mb-1.5">Loại Gas lạnh</div>
-          <div className="flex flex-wrap gap-1.5">
-            {['R32', 'R600a', 'R410A'].map((gas) => (
-              <button
-                key={gas}
-                type="button"
-                onClick={() =>
-                  onChange({ gasType: filters.gasType === gas ? '' : gas, page: 1 })
-                }
-                className={`px-2 py-1 text-xs rounded border ${
-                  filters.gasType === gas
-                    ? 'border-[#0D9488] bg-[#F0FDFA] text-[#0D9488] font-semibold'
-                    : 'border-slate-200 text-slate-600 hover:border-[#0D9488]'
-                }`}
-              >
-                Gas {gas}
-              </button>
-            ))}
+        {shows('capacity_liters') && (
+          <div>
+            <div className="text-xs font-medium text-slate-700 mb-1.5">Dung tích (Lít)</div>
+            <select
+              value={filters.capacityRange || ''}
+              onChange={(e) => onChange({ capacityRange: e.target.value, page: 1 })}
+              className="w-full px-2 py-1.5 text-xs border border-slate-200 rounded focus:border-[#0D9488] focus:outline-none"
+            >
+              <option value="">Tất cả dung tích</option>
+              <option value="lt250">Dưới 250 Lít</option>
+              <option value="250-400">250 - 400 Lít</option>
+              <option value="gt400">Trên 400 Lít</option>
+            </select>
           </div>
-        </div>
+        )}
+
+        {shows('screen_inch') && (
+          <div>
+            <div className="text-xs font-medium text-slate-700 mb-1.5">Kích thước màn hình</div>
+            <div className="flex flex-wrap gap-1.5">
+              {['43', '55', '65+'].map((inch) => (
+                <button
+                  key={inch}
+                  type="button"
+                  onClick={() =>
+                    onChange({ screenInch: filters.screenInch === inch ? '' : inch, page: 1 })
+                  }
+                  className={`px-2 py-1 text-xs rounded border ${
+                    filters.screenInch === inch
+                      ? 'border-[#0D9488] bg-[#F0FDFA] text-[#0D9488] font-semibold'
+                      : 'border-slate-200 text-slate-600 hover:border-[#0D9488]'
+                  }`}
+                >
+                  {inch} Inch
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {shows('gas_type') && (
+          <div>
+            <div className="text-xs font-medium text-slate-700 mb-1.5">Loại Gas lạnh</div>
+            <div className="flex flex-wrap gap-1.5">
+              {['R32', 'R600a', 'R410A'].map((gas) => (
+                <button
+                  key={gas}
+                  type="button"
+                  onClick={() =>
+                    onChange({ gasType: filters.gasType === gas ? '' : gas, page: 1 })
+                  }
+                  className={`px-2 py-1 text-xs rounded border ${
+                    filters.gasType === gas
+                      ? 'border-[#0D9488] bg-[#F0FDFA] text-[#0D9488] font-semibold'
+                      : 'border-slate-200 text-slate-600 hover:border-[#0D9488]'
+                  }`}
+                >
+                  Gas {gas}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </aside>
   );

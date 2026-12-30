@@ -2,6 +2,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { ShieldCheck, ShoppingBag } from 'lucide-react';
 import {
+  fetchCart,
   removeCartItemThunk,
   toggleSelectAllCartItems,
   toggleSelectCartItem,
@@ -16,9 +17,9 @@ export default function CartPage() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const { showToast } = useToast();
-  const { items, selectedIds, loading } = useSelector((state) => state.cart);
+  const { items, selectedIds, loading, error } = useSelector((state) => state.cart);
 
-  const selectableItems = items.filter((i) => i.stockQuantity > 0);
+  const selectableItems = items.filter((i) => !i.productHidden && i.stockQuantity > 0);
   const selectedItems = selectableItems.filter((i) => selectedIds.includes(i.id));
   const allSelected =
     selectableItems.length > 0 && selectedItems.length === selectableItems.length;
@@ -37,11 +38,13 @@ export default function CartPage() {
   };
 
   const handleRemove = async (itemId) => {
-    await dispatch(removeCartItemThunk(itemId));
+    const action = await dispatch(removeCartItemThunk(itemId));
+    if (removeCartItemThunk.rejected.match(action)) return showToast(action.error.message, 'error');
     showToast('Đã xóa sản phẩm khỏi giỏ hàng.', 'info');
   };
 
   const handleCheckout = () => {
+    if (!selectedItems.length) return;
     const invalid = selectedItems.some((i) => i.quantity > i.stockQuantity);
     if (invalid) {
       showToast('Vui lòng điều chỉnh số lượng bằng hoặc nhỏ hơn tồn kho khả dụng.', 'error');
@@ -67,6 +70,15 @@ export default function CartPage() {
 
       {loading ? (
         <div className="bg-white rounded-lg h-64 animate-pulse" />
+      ) : error ? (
+        <EmptyState
+          title="Không thể đồng bộ giỏ hàng"
+          description={error}
+          action={
+            <button className="rounded-lg px-5 py-2 text-white bg-[#0D9488] hover:bg-[#0F766E]"
+              onClick={() => dispatch(fetchCart())}>Thử lại</button>
+          }
+        />
       ) : items.length === 0 ? (
         <EmptyState
           title="Giỏ hàng của bạn còn trống"

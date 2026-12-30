@@ -30,6 +30,8 @@ public class PaymentService {
 
     private static final Logger log = LoggerFactory.getLogger(PaymentService.class);
 
+    @org.springframework.beans.factory.annotation.Value("${app.payment.order-hold-minutes:15}")
+    private long holdMinutes = 15;
     private final OrderRepository orderRepository;
     private final PaymentTransactionRepository paymentTxRepository;
     private final OrderService orderService;
@@ -66,7 +68,7 @@ public class PaymentService {
         String responseCode = payload.get("vnp_ResponseCode");
         String transactionNo = payload.get("vnp_TransactionNo");
         BigDecimal paidAmount = parseVnpayAmount(payload.get("vnp_Amount"));
-        boolean success = "00".equals(responseCode);
+        boolean success = "00".equals(responseCode) && "00".equals(payload.getOrDefault("vnp_TransactionStatus", "00"));
 
         return processIpnResult(PaymentMethod.VNPAY, orderCode, paidAmount, transactionNo, success, payload);
     }
@@ -96,8 +98,15 @@ public class PaymentService {
             boolean success,
             Map<String, String> rawPayload
     ) {
-        Order order = orderRepository.findByOrderCode(orderCode)
+        Order order = orderRepository.findLockedByOrderCode(orderCode)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy đơn hàng: " + orderCode));
+
+        if (order.getPaymentMethod() != gateway) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "Cổng thanh toán không khớp đơn hàng");
+        }
+        if (paidAmount == null || paidAmount.compareTo(order.getTotalAmount()) != 0) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "Số tiền giao dịch IPN không khớp tổng đơn hàng");
+        }
 
         if (order.getPaymentStatus() == PaymentStatus.PAID) {
             return Map.of(
@@ -108,26 +117,22 @@ public class PaymentService {
             );
         }
 
-        if (paidAmount == null || paidAmount.compareTo(order.getTotalAmount()) != 0) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST, "Số tiền giao dịch IPN không khớp tổng đơn hàng");
-        }
-
         PaymentTransaction tx = paymentTxRepository.findTopByOrderIdOrderByIdDesc(order.getId())
-                .orElseGet(() -> {
-                    PaymentTransaction created = new PaymentTransaction();
-                    created.setOrder(order);
-                    created.setGateway(gateway.name());
-                    created.setAmount(order.getTotalAmount());
-                    return created;
-                });
-
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không có giao dịch chờ thanh toán"));
+        if (!gateway.name().equals(tx.getGateway()) || paidAmount.compareTo(tx.getAmount()) != 0) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "Giao dịch không khớp IPN");
+        }
+        if ("FAILED".equals(tx.getStatus()) && !success) {
+            return Map.of("RspCode", "00", "Message", "Already processed");
+        }
+        if (!"PENDING".equals(tx.getStatus()) || order.getOrderStatus() != OrderStatus.PENDING_PAYMENT
+                || !order.getCreatedAt().plusSeconds(holdMinutes * 60).isAfter(Instant.now())) {
+            throw new BusinessException(ErrorCode.INVALID_ORDER_TRANSITION, "Giao dịch đã đóng hoặc quá hạn");
+        }
         tx.setTransactionNo(transactionNo);
         tx.setRawResponse(serializePayload(rawPayload));
 
         if (success) {
-            if (order.getOrderStatus() != OrderStatus.PENDING_PAYMENT) {
-                throw new BusinessException(ErrorCode.INVALID_ORDER_TRANSITION, "Đơn hàng không ở trạng thái chờ thanh toán");
-            }
             order.setPaymentStatus(PaymentStatus.PAID);
             order.setOrderStatus(orderStateMachine.transition(order.getOrderStatus(), OrderStatus.CONFIRMED));
             orderRepository.save(order);

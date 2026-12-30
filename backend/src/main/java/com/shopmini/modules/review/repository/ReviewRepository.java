@@ -11,6 +11,10 @@ import java.util.List;
 
 public interface ReviewRepository extends JpaRepository<Review, Long> {
 
+    @Query("select count(r) from Review r where r.productId = ?1 and r.isVisible = true and length(trim(r.comment)) >= 5")
+    int countValid(Long productId);
+
+    @Query("select r from Review r where r.productId = ?1 and r.isVisible = true and length(trim(r.comment)) >= 5 order by r.createdAt desc, r.id desc")
     List<Review> findByProductIdAndIsVisibleTrueOrderByCreatedAtDesc(Long productId, Pageable pageable);
 
     long countByProductIdAndIsVisibleTrue(Long productId);

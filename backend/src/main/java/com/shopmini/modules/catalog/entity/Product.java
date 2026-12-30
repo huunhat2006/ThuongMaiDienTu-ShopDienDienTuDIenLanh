@@ -44,6 +44,13 @@ public class Product {
     @Column(name = "specs_json", columnDefinition = "json")
     private String specsJson;
 
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "content_json", columnDefinition = "json")
+    private String contentJson;
+
+    public String getContentJson() { return contentJson; }
+    public void setContentJson(String contentJson) { this.contentJson = contentJson; }
+
     @Column(name = "is_active", nullable = false)
     private boolean isActive = true;
 
